@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "tree": {
+      "command": "node",
+      "args": [
+        "${PLUGIN_ROOT}/server/index.mjs"
+      ],
+      "env": {
+        "SESSION_TREE_DATA": "${PLUGIN_DATA}"
+      }
+    }
+  }
+}

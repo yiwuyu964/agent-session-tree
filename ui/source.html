@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>分支会话树</title>
+<style>
+*{box-sizing:border-box}body{margin:0;padding:16px;font:14px/1.6 var(--font-sans,system-ui);color:var(--color-text-primary,CanvasText);background:var(--color-background-primary,Canvas);color-scheme:light dark;--line:var(--color-border-tertiary,color-mix(in srgb,currentColor 16%,transparent));--soft:color-mix(in srgb,#328c80 15%,transparent)}
+h1{font-size:19px;letter-spacing:.04em;margin:0 0 10px}h2{font-size:17px;margin:0;overflow-wrap:anywhere}header,form,.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+input,button,textarea{font:inherit;color:inherit;background:transparent;border:1px solid var(--line);border-radius:7px;padding:6px 10px}
+input,textarea{flex:1;min-width:100px;width:100%}textarea{flex-basis:100%}button{cursor:pointer}button:hover,button.active{background:var(--soft)}button:disabled{opacity:.5}button.primary{background:#146858;color:white}main{display:grid;grid-template-columns:minmax(230px,29%) minmax(0,1fr);gap:18px}aside,article{min-width:0}aside{border-right:1px solid var(--line);padding-right:12px}
+nav button{border:0;text-align:left;width:100%;overflow-wrap:anywhere;padding:6px}nav div{margin-left:12px;border-left:1px solid var(--line);padding-left:6px}small,summary,#message{opacity:.8;overflow-wrap:anywhere}#message{padding:10px 0;min-height:40px}summary{cursor:pointer}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.7 var(--font-mono,monospace);margin:10px 0}details,form{margin-top:12px;border-top:1px solid var(--line);padding-top:12px}#actions{margin-top:10px}#session{white-space:pre-wrap;overflow-wrap:anywhere;margin:10px 0}#message.error{color:var(--color-text-danger,#ce5343)}[hidden]{display:none}
+@media(max-width:640px){body{padding:10px}main{display:block}aside{border:0;padding:0;max-height:38vh;overflow:auto;margin-bottom:16px}}
+</style></head><body>
+<h1>⑂ 分支会话树</h1>
+<header><input id="path" placeholder="可信 Git 工作区绝对路径" aria-label="工作区路径"><button id="refresh" class="primary">打开 / 刷新</button></header>
+<div role="status" id="message">连接 Antigravity…</div>
+<main><aside><nav id="tree"></nav></aside>
+<article><h2 id="title"></h2><small id="info"></small>
+<div class="row" id="actions"></div>
+<form hidden id="form"><input id="name" placeholder="文件夹名称 / 显示名称" maxlength="180">
+<input id="branch" placeholder="新分支名"><input id="base" placeholder="基线（默认继承父分支）">
+<textarea id="description" placeholder="功能说明" maxlength="3000"></textarea>
+<button class="primary" id="submit">保存</button><button type="button" id="cancel">取消</button></form>
+<div id="session"></div>
+<details open><summary>README.md · 说明与变更</summary><small id="doc"></small><pre id="markdown"></pre></details>
+</article></main>
+<script type="module">
+import {App,applyHostStyleVariables,applyDocumentTheme} from '@modelcontextprotocol/ext-apps'
+const app=new App({name:'agent-session-tree',version:'1.0.0'})
+const $=id=>document.getElementById(id)
+let data,mode,busy=false
+function message(text,error=false){$('message').className=error?'error':'';$('message').textContent=text}
+function theme(ctx){if(ctx?.theme)applyDocumentTheme(ctx.theme);if(ctx?.styles?.variables)applyHostStyleVariables(ctx.styles.variables)}
+app.onhostcontextchanged=theme
+async function call(action,extra={}){
+  if(busy)return
+  const workspace=action==='refresh'||!data?$('path').value.trim():data.root
+  if(!workspace)return message('请输入可信 Git 仓库路径')
+  busy=true
+  message('正在同步…')
+  document.querySelectorAll('button').forEach(b=>b.disabled=true)
+  try{
+    const r=await app.callServerTool({name:'session_tree_action',arguments:{action,workspace,...extra}})
+    if(r.isError||!r.structuredContent)throw Error(r.content?.[0]?.text||'未收到树数据')
+    data=r.structuredContent
+    render()
+    message('主工作区 · '+(data.current||'分离 HEAD')+'   /   '+data.nodes.length+' 个节点')
+  }catch(e){message(e.message,true)}
+  finally{busy=false;document.querySelectorAll('button').forEach(b=>b.disabled=false)}
+}
+function button(parent,label,fn,active){
+  const b=document.createElement('button')
+  b.textContent=label;b.onclick=fn
+  if(active)b.className='active'
+  parent.append(b)
+}
+function render(){
+  const {nodes,root,selected,readme,doc}=data
+  const n=nodes.find(x=>x.id===selected)
+  $('path').value=root
+  $('form').hidden=true
+  const tree=$('tree')
+  tree.replaceChildren()
+  function item(p,id,label){
+    button(p,label,()=>call('select',{id}),id===selected)
+    const box=document.createElement('div')
+    for(const x of nodes.filter(x=>x.parent===id)){
+      item(box,x.id,(x.archived?'[归档] ':'')+(x.branch?'⑂ ':'▸ ')+x.name+(x.branch?' · '+x.sessions.length:''))
+    }
+    if(box.childElementCount)p.append(box)
+  }
+  item(tree,'',root.split(/[\\/]/).pop()||root)
+  $('title').textContent=n?.name||'工作区概览'
+  $('info').textContent=n?.branch?[n.base+' → '+n.branch,n.status,n.path].join(' · '):root
+  $('session').textContent=n?.sessions.length?n.sessions.map(s=>'◌ '+s.title+' · '+s.status+'\n'+s.id).join('\n'):n?.state||''
+  $('markdown').textContent=readme
+  $('doc').textContent=doc
+  if(n?.pendingAt&&Date.now()-n.pendingAt<120000){
+    const snapshot=data
+    setTimeout(()=>{if(snapshot===data&&!busy&&$('form').hidden)call('list')},3000)
+  }
+  const actions=$('actions')
+  actions.replaceChildren()
+  const open=(type,title)=>{
+    mode=type
+    $('form').reset()
+    $('form').hidden=false
+    $('name').hidden=type==='edit'
+    $('branch').hidden=$('base').hidden=type!=='branch'
+    $('description').hidden=['delete','retry'].includes(type)
+    $('name').hidden||=$('description').hidden
+    if(type==='edit')$('description').value=n.description
+    $('submit').textContent=title
+  }
+  button(actions,'＋ 子文件夹',()=>open('folder','创建文件夹'))
+  button(actions,'⑂ 新分支',()=>open('branch','创建工作树和会话（API 缺失时使用 CLI）'))
+  if(n){
+    button(actions,'编辑说明',()=>open('edit','保存'))
+    button(actions,n.archived?'恢复':'归档',()=>call('archive',{id:selected}))
+    if(n.branch&&!n.sessions.length)button(actions,'重试会话',()=>open('retry','已核对没有重复会话，确认重试'))
+    button(actions,'移除',()=>open('delete','确认移除索引，保留文件和分支'))
+  }
+}
+$('cancel').onclick=()=>$('form').hidden=true
+$('form').onsubmit=e=>{
+  e.preventDefault()
+  if(mode==='branch'&&!$('branch').value.trim())return message('请填写分支名',true)
+  call(mode,{id:data.selected,name:$('name').value,branch:$('branch').value,base:$('base').value,description:$('description').value})
+}
+$('refresh').onclick=()=>call('refresh')
+app.ontoolresult=r=>{
+  const v=r.structuredContent
+  if(!v?.workspace)return message(v?.warning||'请输入可信本地 Git 工作区路径')
+  $('path').value=v.workspace
+  call('refresh')
+}
+app.connect().then(()=>{theme(app.getHostContext());if(!busy&&!data)message('请选择可信 Git 工作区')}).catch(e=>message(e.message,true))
+</script></body></html>

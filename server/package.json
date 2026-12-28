@@ -1,0 +1,11 @@
+{
+  "name":"server","version":"1.0.0","private":true,"type":"module",
+  "engines":{"node":">=18"},
+  "scripts":{"build":"node build.mjs","test":"node test.mjs","start":"node index.mjs"},
+  "dependencies":{
+    "@modelcontextprotocol/ext-apps":"1.0.1",
+    "@modelcontextprotocol/sdk":"1.32.3",
+    "esbuild":"0.25.12",
+    "zod":"4.6.7"
+  }
+}
