@@ -2,18 +2,24 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
 <title></title><style></style></head><body>
-<header><h1 data-t="app.title"></h1><button id="lang" class="primary" data-t="ui.language"></button></header>
-<header><input id="path" data-p="ui.path"><button id="refresh" data-t="ui.open"></button></header>
-<div role="status" id="message"></div>
-<main><aside><nav id="tree"></nav></aside>
-<article><h2 id="title"></h2><small id="info"></small>
-<div class="row"><label for="host" data-t="ui.host"></label><select id="host"></select></div>
-<div class="row" id="actions"></div>
+<header><h1 data-t="app.title"></h1><small id="branchBadge"></small><button id="lang" data-t="ui.language"></button><select id="interval"></select><button id="refresh" data-icon="refresh" data-t="ui.refresh"></button></header>
+<section id="picker"><input id="path" data-p="ui.path"><button class="primary" id="load" data-t="ui.open"></button></section>
+<main hidden id="main">
+<nav id="tree"></nav>
+<div id="empty" data-t="ui.organizerEmpty"></div>
+<article>
+<div class="context"><span data-t="ui.target"></span><strong id="title"></strong><small id="info"></small></div>
+<div class="toolbar"><div id="actions"></div><details id="menu"><summary id="more">•••</summary><div id="options"></div></details></div>
 <form hidden id="form">
-<input id="name" data-p="ui.name" maxlength="180"><input id="branch" data-p="ui.branch"><input id="base" data-p="ui.base">
-<input id="sessionId" data-p="ui.session"><input id="sessionTitle" data-p="ui.title">
-<textarea id="description" data-p="ui.description" maxlength="3000"></textarea>
-<button class="primary" id="submit"></button><button type="button" id="cancel" data-t="ui.cancel"></button></form>
-<div id="session"></div><section hidden id="transfer"><textarea readonly id="output"></textarea><button id="copy" data-t="ui.copy"></button></section>
-<details open><summary data-t="ui.readme"></summary><small id="doc"></small><pre id="markdown"></pre></details>
-</article></main><script></script></body></html>
+<h2 id="formTitle"></h2>
+<label><span data-t="ui.folderName"></span><input id="name" maxlength="180" autocomplete="off"></label>
+<label><span data-t="ui.moveTarget"></span><select id="parentSelect"></select></label>
+<label><span data-t="ui.session"></span><input id="sessionId" autocomplete="off"></label>
+<label><span data-t="ui.title"></span><input id="sessionTitle" data-p="ui.optional" autocomplete="off"></label>
+<label><span data-t="ui.host"></span><select id="host"></select></label>
+<label><span id="descriptionLabel" data-t="ui.description"></span><textarea id="description" data-p="ui.optional" maxlength="3000" rows="3"></textarea></label>
+<p id="hint"></p>
+<footer><button type="button" id="cancel" data-t="ui.cancel"></button><button class="primary" id="submit"></button></footer></form>
+<details class="fold" id="sessions"><summary data-t="ui.sessionInfo"></summary><div id="session"></div></details>
+<details class="fold" id="docs"><summary data-t="ui.readme"></summary><small id="doc"></small><pre id="markdown"></pre></details>
+</article></main><div role="status" id="message"></div><script></script></body></html>

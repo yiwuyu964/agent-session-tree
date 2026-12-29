@@ -6,105 +6,134 @@ import path from 'node:path'
 import http from 'node:http'
 import assert from 'node:assert/strict'
 import {spawn} from 'node:child_process'
-import {git} from './lib/git.mjs'
 import {fileURLToPath} from 'node:url'
+import {sessionUrl} from '../shared/codex-link.mjs'
 
-const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'会话 树-'))
-const workspace=path.join(tmp,'项目 A')
+const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'session-organizer-'))
+const wsA=path.join(tmp,'项目 A')
+const wsB=path.join(tmp,'项目 B')
 const home=fileURLToPath(new URL('../',import.meta.url))
-const requests=[]
+const dataDir=path.join(tmp,'plugin-data')
+
+const convA='11111111-1111-4111-8111-111111111111'
+const convB='22222222-2222-4222-8222-222222222222'
+const convHist='33333333-3333-4333-8333-333333333333'
+
 const mock=http.createServer(async(req,res)=>{
-  let body=''
-  req.setEncoding('utf8')
-  for await(const chunk of req)body+=chunk
-  requests.push({url:req.url,headers:req.headers,...JSON.parse(body)})
-  res.end(JSON.stringify({conversation:{id:'mock-'+requests.length}}))
+  if(req.url==='/product.v1.ConversationService/ListConversations'){
+    res.setHeader('Content-Type','application/json')
+    return res.end(JSON.stringify({
+      conversations:[{id:convHist,annotations:{title:'历史会话'},state:{runState:'RUN_STATE_IDLE'}}]
+    }))
+  }
+  res.writeHead(404);res.end()
 })
 await new Promise(r=>mock.listen(0,'127.0.0.1',r))
-process.env.SESSION_TREE_LANG='zh-CN'
-const env={...process.env,SESSION_TREE_HOST:'antigravity',SESSION_TREE_WORKSPACE:workspace,ANTIGRAVITY_LS_ADDRESS:'127.0.0.1:'+mock.address().port,ANTIGRAVITY_CSRF_TOKEN:'mock',
-  ANTIGRAVITY_PROJECT_ID:'project',SESSION_TREE_DATA:tmp}
-const client=new Client({name:'verify',version:'1.0.0'})
-async function hook(name,event={}){
-  const p=spawn(process.execPath,[path.join(home,'hooks',name+'.mjs')],{cwd:home,env,windowsHide:true})
+
+const baseEnv={
+  ...process.env,
+  SESSION_TREE_LANG:'zh-CN',
+  SESSION_TREE_HOST:'antigravity',
+  SESSION_TREE_DATA:dataDir,
+  ANTIGRAVITY_LS_ADDRESS:'127.0.0.1:'+mock.address().port,
+  ANTIGRAVITY_CSRF_TOKEN:'mock-token',
+  ANTIGRAVITY_PROJECT_ID:'proj-1'
+}
+delete baseEnv.SESSION_TREE_WORKSPACE
+
+async function runHook(name,payload,envOverride={}){
+  const p=spawn(process.execPath,[path.join(home,'hooks',name+'.mjs')],{cwd:home,env:{...baseEnv,...envOverride},windowsHide:true})
   let out='',err=''
   p.stdout.setEncoding('utf8').on('data',b=>out+=b)
   p.stderr.on('data',b=>err+=b)
-  p.stdin.end(JSON.stringify({cwd:workspace,conversationId:'mock-1',...event}))
+  p.stdin.end(JSON.stringify(payload))
   await new Promise(r=>p.on('close',r))
   assert.equal(err,'')
   return JSON.parse(out)
 }
-try{
-  fs.mkdirSync(workspace)
-  const g=(...a)=>git(workspace,...a)
-  g('init','-b','main')
-  g('config','user.name','Session Test')
-  g('config','user.email','test@example.invalid')
-  g('commit','--allow-empty','-m','init')
-  await client.connect(new StdioClientTransport({command:process.execPath,args:[path.join(home,'server','index.mjs')],env}))
-  const tools=(await client.listTools()).tools
-  assert.equal(tools.find(x=>x.name==='open_session_tree')._meta['com.google.antigravity/ui'].entrypoints.length,2)
-  assert.deepEqual(tools.find(x=>x.name==='session_tree_action')._meta.ui.visibility,['app'])
-  const uri='ui://session-tree/app.html'
-  const content=(await client.readResource({uri})).contents[0]
-  assert.equal(content.mimeType,'text/html;profile=mcp-app')
-  assert.ok(content.text.length>100000)
-  const open=await client.callTool({name:'open_session_tree',arguments:{workspace}})
-  assert.equal(open.structuredContent.workspace.toLowerCase(),workspace.toLowerCase(),JSON.stringify(open))
-  async function call(action,extra={}){
-    const r=await client.callTool({name:'session_tree_action',arguments:{workspace,action,...extra}})
-    if(r.isError)throw Error(r.content[0].text)
-    return r.structuredContent
-  }
-  await assert.rejects(call('refresh',{workspace:tmp}),/Git/)
-  const parent=await call('folder',{name:'研发'})
-  const child=await call('folder',{name:'登录',id:parent.selected})
-  const q={branch:'feat/auth',description:'身份识别',id:child.selected}
-  const a=await call('branch',q)
-  const wt=a.nodes.at(-1).path
-  assert.ok(requests.length,a.nodes.at(-1).state); assert.equal(requests[0].projectId,'project')
-  assert.equal(requests[0].url,'/product.v1.ConversationService/CreateConversation')
-  assert.equal(requests[0].headers['x-antigravity-csrf-token'],'mock')
-  assert.ok(requests[0].prompt[0].text.includes(wt.replaceAll('\\','\\\\')))
-  assert.equal(g('status','--porcelain'),'')
-  await assert.rejects(call('branch',q),/已存在/)
-  fs.appendFileSync(a.doc,'测试手工备注')
-  const ctx=await hook('session-start')
-  assert.match(ctx.injectSteps[0].systemMessage.systemMessage,/身份识别/)
-  fs.writeFileSync(path.join(wt,'测试.txt'),'OK')
-  git(wt,'add','.')
-  git(wt,'commit','-m','添加认证')
-  fs.writeFileSync(path.join(wt,'wip.txt'),'OK')
-  await hook('stop')
-  const b=await call('list')
-  for(const word of ['添加认证','测试.txt','wip.txt','测试手工备注','本轮结束'])assert.ok(b.readme.includes(word),word)
-  assert.match(fs.readFileSync(parent.doc,'utf8'),/添加认证/)
-  for(const args of [['switch','-c','other'],['checkout','-b','more'],['worktree','add','-b','wt',path.join(tmp,'副本')]]){
-    g(...args)
-    const event={toolCall:{name:'run_command',args:{CommandLine:'git '+args.map(x=>x.includes(' ')?'"'+x+'"':x).join(' ')}}}
-    await Promise.all([hook('post-tool-use',event),hook('post-tool-use',event)])
-    assert.equal(requests.at(-1).tags[1],args[0]==='worktree'?'wt':args[2])
-  }
-  assert.equal(requests.length,4)
-  fs.writeFileSync(path.join(workspace,'after-switch.txt'),'OK')
-  await hook('stop')
-  const switched=(await call('list')).nodes.find(x=>x.branch==='more')
-  assert.equal(switched.status,'有改动')
-  assert.equal((await call('archive',{id:a.selected})).nodes[2].archived,true)
-  await call('delete',{id:a.selected})
-  assert.ok(fs.existsSync(wt))
-  const initial=await hook('session-start',{conversationId:'manual-session'})
-  assert.match(initial.injectSteps[0].systemMessage.systemMessage,/manual-session/)
-  const {create}=await import('./lib/conversation.mjs')
-  delete process.env.ANTIGRAVITY_LS_ADDRESS
-  assert.match((await create({})).state,/缺少/)
-  console.log('PASS',process.version,'MCP, Git, hooks, local mock, docs, archive/delete')
-} finally{
-  await client.close()
-  mock.close()
-  if(path.dirname(tmp)===os.tmpdir()&&path.basename(tmp).startsWith('会话 树-'))
-    fs.rmSync(tmp,{recursive:true,force:true,maxRetries:3})
-}
 
-await import('./tests/v2.mjs')
+const client=new Client({name:'antigravity',version:'2.1.0'})
+
+try{
+  fs.mkdirSync(wsA,{recursive:true})
+  fs.mkdirSync(wsB,{recursive:true})
+
+  // 1. Session links
+  assert.equal(sessionUrl({host:'antigravity',id:convA}),'conversation://'+convA)
+  assert.equal(sessionUrl({host:'codex',id:convA}),'codex://threads/'+convA)
+  assert.equal(sessionUrl({host:'antigravity',id:'bad-id'}),null)
+
+  // 2. Hooks are purely read-only (output `{}`), work without Git, and auto-collect sessions
+  const hStart=await runHook('session-start',{cwd:wsA,conversationId:convA,lastUserInput:'实现登录页面'})
+  assert.deepEqual(hStart,{})
+
+  await client.connect(new StdioClientTransport({command:process.execPath,args:[path.join(home,'server','index.mjs')],env:baseEnv}))
+
+  // 3. Verify invasive tools are removed and move is present
+  const listedTools=(await client.listTools()).tools.map(x=>x.name)
+  assert.ok(listedTools.includes('open_session_tree'))
+  assert.ok(listedTools.includes('session_tree_create_folder'))
+  assert.ok(listedTools.includes('session_tree_move'))
+  for(const forbidden of ['session_tree_create_branch','session_tree_enable_git','session_tree_bind_remote','session_tree_retry_session','session_tree_handoff']){
+    assert.ok(!listedTools.includes(forbidden),'unexpected tool: '+forbidden)
+  }
+
+  // 4. Verify auto-collected sessions in wsA (convA + historical convHist from read-only ListConversations)
+  const listA=(await client.callTool({name:'session_tree_list',arguments:{}})).structuredContent
+  assert.equal(listA.root,fs.realpathSync.native(wsA))
+  const nodeA=listA.nodes.find(x=>x.sessions.some(s=>s.id===convA))
+  const nodeHist=listA.nodes.find(x=>x.sessions.some(s=>s.id===convHist))
+  assert.ok(nodeA,'convA should be auto-collected')
+  assert.equal(nodeA.name,'实现登录页面')
+  assert.ok(nodeHist,'historical session should be auto-collected')
+  assert.equal(nodeHist.name,'历史会话')
+
+  // 5. Create nested folders and move session into subfolder
+  const f1=(await client.callTool({name:'session_tree_create_folder',arguments:{name:'前端模块'}})).structuredContent
+  const f1Id=f1.selected
+  const f2=(await client.callTool({name:'session_tree_create_folder',arguments:{id:f1Id,name:'登录重构'}})).structuredContent
+  const f2Id=f2.selected
+  const moved=(await client.callTool({name:'session_tree_move',arguments:{id:nodeA.id,parent:f2Id}})).structuredContent
+  assert.equal(moved.nodes.find(x=>x.id===nodeA.id).parent,f2Id)
+
+  // Cycle protection: cannot move parent folder into its own subfolder
+  const cycle=await client.callTool({name:'session_tree_move',arguments:{id:f1Id,parent:f2Id}})
+  assert.equal(cycle.isError,true)
+
+  // 6. Subsequent Stop hook updates status WITHOUT moving convA out of f2Id
+  const hStop=await runHook('stop',{cwd:wsA,conversationId:convA})
+  assert.deepEqual(hStop,{})
+  const afterStop=(await client.callTool({name:'session_tree_list',arguments:{}})).structuredContent
+  const afterNodeA=afterStop.nodes.find(x=>x.id===nodeA.id)
+  assert.equal(afterNodeA.parent,f2Id)
+  assert.equal(afterNodeA.sessions[0].statusCode,'completed')
+
+  // 7. Manual notes preserved across language switch
+  const rootMd=path.join(wsA,'.agent-session','README.md')
+  fs.appendFileSync(rootMd,'\n我的手工备注\n')
+  const enRes=(await client.callTool({name:'session_tree_set_language',arguments:{language:'en-US'}})).structuredContent
+  assert.equal(enRes.language,'en-US')
+  assert.ok(fs.readFileSync(rootMd,'utf8').includes('我的手工备注'))
+
+  // 8. Switching to non-Git workspace B updates active workspace and collects convB
+  const hSyncB=await runHook('workspace',{cwd:wsB,conversationId:convB,lastUserInput:'排查接口超时'})
+  assert.deepEqual(hSyncB,{})
+  const listB=(await client.callTool({name:'session_tree_list',arguments:{}})).structuredContent
+  assert.equal(listB.root,fs.realpathSync.native(wsB))
+  assert.ok(listB.nodes.some(x=>x.sessions.some(s=>s.id===convB)))
+
+  // 9. Untrusted workspace outside cache is still rejected
+  const outside=path.join(tmp,'未授权目录')
+  fs.mkdirSync(outside)
+  const denied=await client.callTool({name:'session_tree_list',arguments:{workspace:outside}})
+  assert.equal(denied.isError,true)
+
+  console.log('PASS pure read-only session organizer: auto-collect, nested folders, move, cycle guard, i18n, notes, workspace switch, security')
+}finally{
+  await client.close().catch(()=>{})
+  mock.close()
+  fs.rmSync(tmp,{recursive:true,force:true})
+}
+for(const suite of ['classification','workspace','observer','panel','modes','desktop','v2']){
+  await import('./tests/'+suite+'.mjs')
+}

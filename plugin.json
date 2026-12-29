@@ -1,10 +1,10 @@
 {
   "name": "agent-session-tree",
   "displayName": "分支会话树",
-  "description": "按 Git 工作树组织多级会话，生成分支说明和变更记录。",
-  "version": "2.0.0",
+  "description": "按工作区收录已有会话，用多级文件夹分类，不改动对话和 Git 状态。",
+  "version": "2.1.0",
   "suggestedPrompts": [
     "打开当前项目的分支会话树",
-    "汇总当前分支相对主路的改动"
+    "按文件夹列出本工作区的会话链接"
   ]
 }

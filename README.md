@@ -2,7 +2,7 @@
 
 # Agent Session Tree 2.0
 
-Organize AI sessions by task and Git branch. Create independent worktrees, keep a README per node and hand a task to another client without moving private chat histories. Requires Node.js 18+, npm, Git and a trusted local repository with at least one commit.
+Organize AI sessions by task in any trusted local folder. Node.js 18+ and npm are required. New workspaces start in local mode, sharing the same files. Git is optional unless you use Git mode or run the full verification suite (`--verify`).
 
 ## Install
 
@@ -17,7 +17,7 @@ Use `antigravity`, `claude`, `codex`, `chatgpt`, `deepseek-harness`, `generic` o
 
 ## Try it
 
-Restart the client and call `session_tree_list`. Create a folder, then a branch under its returned ID. In a client without MCP Apps, run the local panel from a checkout with dependencies installed.
+Restart the client and call `session_tree_list`. Create a folder and link sessions. Enable Git explicitly before creating a worktree. In a client without MCP Apps, run the local panel from a checkout with dependencies installed.
 
 ```sh
 npm --prefix server ci --ignore-scripts

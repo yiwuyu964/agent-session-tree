@@ -2,7 +2,7 @@
 
 # 分支会话树 2.0
 
-按任务组织多个 AI 平台的会话。每条新建分支拥有独立 Git 工作树，分级 README 汇总分支关系、提交、改动和交接备注。需要 Node.js 18+、npm、Git 和至少有一次提交的可信本地仓库。
+按任务组织多个 AI 平台的会话。安装需要 Node.js 18+ 和 npm。新工作区默认使用本地模式，共享目录，不复制代码。Git 模式与完整安装验证才需要 Git。没有安装 Git 时请省略 `--verify`。
 
 ## 安装
 
@@ -17,7 +17,7 @@ node scripts/install.mjs --target antigravity --lang zh-CN --verify
 
 ## 快速上手
 
-重启宿主，打开分支会话树或调用 `session_tree_list`。无面板的客户端可以从源码目录启动本地 Web 界面。
+重启宿主，打开分支会话树或调用 `session_tree_list`。可以直接新建文件夹，或点击「开启 Git 模式」使用分支工作树。无面板的客户端可以从源码目录启动本地 Web 界面。
 
 ```powershell
 npm.cmd --prefix server ci --ignore-scripts

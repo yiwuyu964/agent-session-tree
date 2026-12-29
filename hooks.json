@@ -5,17 +5,24 @@
       {
         "type": "command",
         "command": "node ./hooks/session-start.mjs",
-        "timeout": 60
+        "timeout": 15
       }
     ],
-    "PostToolUse": [
+    "PreInvocation": [
       {
-        "matcher": "^run_command$",
+        "type": "command",
+        "command": "node ./hooks/workspace.mjs",
+        "timeout": 10
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": ".*",
         "hooks": [
           {
             "type": "command",
-            "command": "node ./hooks/post-tool-use.mjs",
-            "timeout": 60
+            "command": "node ./hooks/workspace.mjs",
+            "timeout": 10
           }
         ]
       }
@@ -24,7 +31,7 @@
       {
         "type": "command",
         "command": "node ./hooks/stop.mjs",
-        "timeout": 60
+        "timeout": 15
       }
     ]
   }
