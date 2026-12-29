@@ -1,7 +1,9 @@
 import {build} from 'esbuild'
 import fs from 'node:fs'
-const src=fs.readFileSync(new URL('../ui/source.html',import.meta.url),'utf8')
-const [head,code]=src.split('<script type="module">')
-const out=await build({stdin:{contents:code.split('</script>')[0],resolveDir:process.cwd()},bundle:true,
-  platform:'browser',format:'iife',minify:true,write:false,target:'es2020'})
-fs.writeFileSync(new URL('../ui/app.html',import.meta.url),head+'<script>'+out.outputFiles[0].text.replace(/<\/script/gi,'<\\/script')+'</script></body></html>\n')
+import {fileURLToPath} from 'node:url'
+const ui=fileURLToPath(new URL('../ui/',import.meta.url))
+const read=name=>fs.readFileSync(ui+name,'utf8')
+const out=await build({entryPoints:[ui+'app.mjs'],nodePaths:[fileURLToPath(new URL('./node_modules/',import.meta.url))],
+  bundle:true,charset:'utf8',platform:'browser',format:'iife',minify:true,write:false,target:'es2020'})
+const html=read('source.html').replace('<style>',()=>'<style>'+read('styles.css')).replace('<script>',()=>'<script>'+out.outputFiles[0].text.replaceAll('</script','<\\/script'))
+fs.writeFileSync(ui+'app.html',html)

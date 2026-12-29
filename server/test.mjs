@@ -21,7 +21,8 @@ const mock=http.createServer(async(req,res)=>{
   res.end(JSON.stringify({conversation:{id:'mock-'+requests.length}}))
 })
 await new Promise(r=>mock.listen(0,'127.0.0.1',r))
-const env={...process.env,ANTIGRAVITY_LS_ADDRESS:'127.0.0.1:'+mock.address().port,ANTIGRAVITY_CSRF_TOKEN:'mock',
+process.env.SESSION_TREE_LANG='zh-CN'
+const env={...process.env,SESSION_TREE_HOST:'antigravity',SESSION_TREE_WORKSPACE:workspace,ANTIGRAVITY_LS_ADDRESS:'127.0.0.1:'+mock.address().port,ANTIGRAVITY_CSRF_TOKEN:'mock',
   ANTIGRAVITY_PROJECT_ID:'project',SESSION_TREE_DATA:tmp}
 const client=new Client({name:'verify',version:'1.0.0'})
 async function hook(name,event={}){
@@ -43,14 +44,14 @@ try{
   g('commit','--allow-empty','-m','init')
   await client.connect(new StdioClientTransport({command:process.execPath,args:[path.join(home,'server','index.mjs')],env}))
   const tools=(await client.listTools()).tools
-  assert.equal(tools[0]._meta['com.google.antigravity/ui'].entrypoints.length,2)
-  assert.deepEqual(tools[1]._meta.ui.visibility,['app'])
+  assert.equal(tools.find(x=>x.name==='open_session_tree')._meta['com.google.antigravity/ui'].entrypoints.length,2)
+  assert.deepEqual(tools.find(x=>x.name==='session_tree_action')._meta.ui.visibility,['app'])
   const uri='ui://session-tree/app.html'
   const content=(await client.readResource({uri})).contents[0]
   assert.equal(content.mimeType,'text/html;profile=mcp-app')
   assert.ok(content.text.length>100000)
   const open=await client.callTool({name:'open_session_tree',arguments:{workspace}})
-  assert.equal(open.structuredContent.workspace.toLowerCase(),workspace.toLowerCase())
+  assert.equal(open.structuredContent.workspace.toLowerCase(),workspace.toLowerCase(),JSON.stringify(open))
   async function call(action,extra={}){
     const r=await client.callTool({name:'session_tree_action',arguments:{workspace,action,...extra}})
     if(r.isError)throw Error(r.content[0].text)
@@ -106,5 +107,4 @@ try{
     fs.rmSync(tmp,{recursive:true,force:true,maxRetries:3})
 }
 
-
-
+await import('./tests/v2.mjs')

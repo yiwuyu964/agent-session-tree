@@ -6,7 +6,8 @@
         "${PLUGIN_ROOT}/server/index.mjs"
       ],
       "env": {
-        "SESSION_TREE_DATA": "${PLUGIN_DATA}"
+        "SESSION_TREE_DATA": "${PLUGIN_DATA}",
+        "SESSION_TREE_HOST": "antigravity"
       }
     }
   }

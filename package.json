@@ -1,0 +1,12 @@
+{
+  "name": "agent-session-tree",
+  "version": "2.0.0",
+  "private": true,
+  "scripts": {
+    "build": "node server/build.mjs",
+    "test": "node server/test.mjs",
+    "web": "node server/web.mjs",
+    "doctor": "node scripts/doctor.mjs",
+    "package": "node scripts/package.mjs"
+  }
+}

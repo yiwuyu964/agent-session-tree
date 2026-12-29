@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "agent-session-tree": {
+      "command": "node",
+      "args": [
+        "{{ROOT}}/server/index.mjs"
+      ],
+      "env": {
+        "SESSION_TREE_HOST": "generic",
+        "SESSION_TREE_CLIENT": "cursor",
+        "SESSION_TREE_LANG": "{{LANG}}",
+        "SESSION_TREE_WORKSPACE": "{{WORKSPACE}}"
+      }
+    }
+  }
+}
