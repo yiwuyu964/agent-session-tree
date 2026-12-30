@@ -138,3 +138,4 @@ for(const suite of ['classification','workspace','observer','panel','modes','des
   await import('./tests/'+suite+'.mjs')
 }
 await import('./tests/prompts.mjs')
+await import('./tests/codex.mjs')

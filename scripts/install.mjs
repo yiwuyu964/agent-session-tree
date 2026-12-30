@@ -142,7 +142,32 @@ function install(){
     else deploy(join(local(ag,false),'agent-session-tree'),true)
   }
   if(target==='antigravity')return
-  const root=deploy(join(dir,'runtime'),false)
+  const root=deploy(join(dir,target==='codex'?'codex-runtime':'runtime'),false)
+  if(target==='codex'){
+    const configDir=process.env.CODEX_HOME&&!has('home')?local(process.env.CODEX_HOME):join(home,'.codex')
+    const cfg=join(configDir,'config.toml')
+    const node=unix(process.execPath),runtime=unix(root)
+    if(/[&|<>$%\x60"!\r\n]/.test(node+runtime))throw Error(t('error.path'))
+    const hooks=read(join(src,'hosts/codex/hooks.json')).replaceAll('{{ROOT}}',runtime).replaceAll('{{NODE}}',node)
+    const old=safe(cfg)?read(cfg):''
+    const marker='[mcp_servers.agent-session-tree]'
+    const start=old.indexOf(marker)
+    const entry=JSON.stringify(runtime+'/server/index.mjs')
+    if(start===-1){
+      const env={SESSION_TREE_HOST:'codex',SESSION_TREE_LANG:lang}
+      if(workspace)env.SESSION_TREE_WORKSPACE=unix(workspace)
+      const pairs=Object.entries(env).map(([k,v])=>k+' = '+JSON.stringify(v)).join('\n')
+      write(cfg,old.trimEnd()+'\n\n'+marker+'\ncommand = '+JSON.stringify(node)+'\nargs = ['+entry+']\n\n[mcp_servers.agent-session-tree.env]\n'+pairs+'\n')
+    }else{
+      const part=old.slice(start).split(/\r?\n(?=\[)/)[0]
+      const found=part.match(/^args\s*=\s*\[\s*(['"])([^'"\r\n]+)\1\s*\]/m)
+      if(!found||![root,join(dir,'runtime')].some(p=>path.resolve(found[2])===path.join(p,'server','index.mjs')))throw Error(t('install.candidate')+' '+cfg)
+      write(cfg,old.slice(0,start)+part.replace(found[0],'args = ['+entry+']')+old.slice(start+part.length))
+    }
+    merge(join(configDir,'hooks.json'),hooks,'hooks')
+    write(join(home,'.agents','skills','session-tree','SKILL.md'),read(join(src,'hosts/codex/SKILL.md')))
+    return
+  }
   const template=f=>{
     const raw=read(join(src,'hosts',f))
     if(f.endsWith('.md'))return raw

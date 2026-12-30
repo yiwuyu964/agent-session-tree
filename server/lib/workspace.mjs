@@ -13,6 +13,7 @@ const same=(a,b)=>path.relative(a,b)===''
 export function dataDir(event={},env=process.env){
   // Only use the transcript to distinguish the two known host profiles.
   const cli=/[\\/]antigravity-cli[\\/]/i.test(event.transcriptPath||event.artifactDirectoryPath||'')
+  if(env.SESSION_TREE_HOST==='codex')return env.SESSION_TREE_DATA||path.join(os.homedir(),'.agent-session-tree','codex-data')
   return env.SESSION_TREE_DATA||env.PLUGIN_DATA||
     path.join(os.homedir(),'.gemini',cli?'antigravity-cli':'antigravity','plugin_data','agent-session-tree')
 }
@@ -75,6 +76,9 @@ export async function rememberWorkspace(dir,event,manualRoot){
   }
 }
 
+export function recentCodex(){
+  try{return read(cachePath())}catch{return []}
+}
 export async function resolveWorkspace(server,host,fixed,requested,{manual=false,activate=false,probeOnly=false,listRoots}={}){
   const pin=fixed||process.env.SESSION_TREE_WORKSPACE
   let allowed=pin?[local(pin)]:[]
@@ -87,16 +91,17 @@ export async function resolveWorkspace(server,host,fixed,requested,{manual=false
       allowed.push(local(fileURLToPath(url)))
     }
   }
-  const dynamic=host==='antigravity'&&!allowed.length
+  const codex=host==='codex'&&process.env.SESSION_TREE_HOST==='codex'&&process.env.SESSION_TREE_CLIENT!=='chatgpt'
+  const dynamic=(host==='antigravity'||codex)&&!allowed.length
   const scope=allowed.length===1?allowed[0]:undefined
   let cachedList=[]
-  if(host==='antigravity'&&!pin){
+  if((host==='antigravity'||codex)&&!pin){
     try{cachedList=read(cachePath(),null,probeOnly&&!requested,scope)}catch{cachedList=[]}
   }
   if(dynamic)allowed=cachedList
   const cached=dynamic&&allowed.length>0
   const recent=[]
-  if(!pin&&!probeOnly)for(const p of [...allowed,...cachedList]){
+  if(!pin&&!probeOnly)for(const p of codex&&!dynamic?allowed:[...allowed,...cachedList]){
     try{
       const candidate=root(p)
       if(!recent.some(x=>same(x,candidate)))recent.push(candidate)
@@ -110,7 +115,9 @@ export async function resolveWorkspace(server,host,fixed,requested,{manual=false
     if(allowed.length===1)picked=cachedList.manual?cachedList[0]:allowed[0]
     else if(cachedList.length){
       const active=cachedList[0]
-      picked=allowed.find(p=>{try{return same(root(p),active)}catch{return false}})||active
+      picked=allowed.find(p=>{try{return same(root(p),active)}catch{return false}})
+      if(!picked&&codex)fail('ui.path')
+      picked||=active
     }else if(host==='antigravity'){
       picked=allowed[0]
     }else{

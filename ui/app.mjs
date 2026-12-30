@@ -50,7 +50,7 @@ async function openConversation(nodeId,s){
   if(!s)return
   if(codexPanel&&threadUrl(s)){
     try{
-      const r=await send({action:'openCodexThread',id:nodeId,session:s.id})
+      const r=await send({action:'openCodexThread',workspace:data.root,id:nodeId,session:s.id})
       if(!r.structuredContent?.success)throw Error()
       message(t('ui.threadSent'))
       return
@@ -88,6 +88,7 @@ async function call(action,args={},automatic=false){
     if(data.manual)remember(data.root,data.manual)
     if(action==='select')$('docs').open=$('sessions').open=false
     render(action==='language')
+    if(data.synced)return message(t('ui.codexSynced',{count:data.synced.count}))
     message(data.promptWarning||data.warning||(action==='refresh'&&args.manual?t('ui.refreshDone'):''),!!(data.promptWarning||data.warning))
   }catch(e){message(e.message,true)}
   finally{clearTimeout(timer);busy=false;$('interval').disabled=savingInterval;document.querySelectorAll('button').forEach(b=>b.disabled=false)}
@@ -163,8 +164,12 @@ function tree(){
       const count=document.createElement('small')
       count.textContent=children.length
       pick.append(count)
-    }else if(s&&codexPanel&&threadUrl(s)){
-      pick.append(icon('jump'))
+    }
+    if(s&&codexPanel&&threadUrl(s)){
+      const jump=button(row,'',()=>openConversation(id,s),'jump')
+      jump.title=t('ui.openSession')
+      jump.setAttribute('aria-label',jump.title+' · '+name)
+      jump.append(icon('jump'))
     }
     for(const child of children)item(box,child)
   }
@@ -234,7 +239,8 @@ function render(preserve){
   const {nodes,root,selected,readme,doc}=data
   const n=current()
   $('main').hidden=false
-  $('switcher').hidden=!!data.fixed||$('path').readOnly
+  $('switcher').hidden=!codexPanel&&(!!data.fixed||$('path').readOnly)
+  $('syncCodex').hidden=!codexPanel
   $('recent').replaceChildren()
   $('recent').setAttribute('aria-label',t('ui.recent'))
   for(const p of data.recent||[root])$('recent').add(new Option(p,p))
@@ -396,6 +402,7 @@ $('recent').onchange=async()=>{
   await call('refresh',{workspace})
   $('recent').value=data.root
 }
+$('syncCodex').onclick=()=>call('syncCodex')
 $('load').onclick=()=>call('refresh')
 $('path').onkeydown=e=>{if(e.key==='Enter')call('refresh')}
 function editing(){
@@ -487,7 +494,7 @@ $('lang').onclick=()=>{
 }
 connect((v,callServer,web,openLinkFn)=>{
   if(data&&(pinned||editing()))return
-  follow=!web&&v.host==='antigravity'
+  follow=web?!!v.tracking:v.host==='antigravity'||v.host==='codex'
   scheduleFollow()
   codexPanel=web&&v.codexPanel
   hostOpenLink=openLinkFn||null

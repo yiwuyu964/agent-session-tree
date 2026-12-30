@@ -12,6 +12,8 @@ import {execFile} from 'node:child_process'
 import {promisify} from 'node:util'
 import {threadUrl} from '../shared/codex-link.mjs'
 import {operate} from './lib/store.mjs'
+import {recentCodex,rememberWorkspace} from './lib/workspace.mjs'
+import {syncCodex} from './lib/codex-history.mjs'
 async function openThread(url){
   const [cmd,args]=process.platform==='win32'
     ?['powershell.exe',['-NoProfile','-NonInteractive','-Command',"Start-Process -FilePath '"+url+"'"]]
@@ -20,8 +22,10 @@ async function openThread(url){
 }
 // Node 18 does not expose Web Crypto globally by default. The SDK uses it for HTTP request IDs.
 globalThis.crypto??=webcrypto
-export async function listen(dir,port=0,open=null,clipboard){
-  const workspace=root(local(dir)),token=randomBytes(32).toString('hex')
+export async function listen(dir,port=0,open=null,clipboard,follow=false){
+  const initial=root(local(dir)),token=randomBytes(32).toString('hex')
+  const tracking=!!(follow&&open&&process.env.SESSION_TREE_HOST==='codex'&&!process.env.SESSION_TREE_WORKSPACE)
+  if(tracking)await rememberWorkspace(initial)
   const server=http.createServer(async(req,res)=>{
     const host='127.0.0.1:'+server.address().port
     const reject=(status=403)=>{res.writeHead(status);res.end(t('error.access'))}
@@ -37,7 +41,7 @@ export async function listen(dir,port=0,open=null,clipboard){
     try{
       if(req.url==='/mcp'){
         const transport=new StreamableHTTPServerTransport({sessionIdGenerator:undefined,enableJsonResponse:true})
-        const instance=makeServer(workspace)
+        const instance=makeServer(initial)
         res.on('close',()=>instance.close())
         await instance.connect(transport)
         return await transport.handleRequest(req,res)
@@ -47,7 +51,9 @@ export async function listen(dir,port=0,open=null,clipboard){
       req.setEncoding('utf8')
       for await(const chunk of req){body+=chunk;if(body.length>1048576)return reject(413)}
       const q=JSON.parse(body)
-      if((q.workspace&&q.workspace!==workspace)||(q.repository&&q.repository!==workspace))return reject()
+      const recent=tracking?[...new Set([...recentCodex(),initial])]:[initial]
+      const workspace=q.workspace||recent[0]
+      if(!recent.includes(workspace)||root(workspace)!==workspace||(q.repository&&q.repository!==workspace))return reject()
       if(q.action==='openCodexThread'){
         if(!open||!threadUrl({host:'codex',id:q.session}))return reject()
         const data=await operate(workspace,{action:'list'})
@@ -58,8 +64,12 @@ export async function listen(dir,port=0,open=null,clipboard){
         res.setHeader('Content-Type','application/json')
         return res.end(JSON.stringify({structuredContent:{success:true}}))
       }
-      const result=await panelAction(q,workspace,detectHost(),clipboard)
-      if(q.action==='capabilities'&&!result.isError)result.structuredContent.codexPanel=!!open
+      const synced=open&&q.action==='syncCodex'?await syncCodex(workspace):null
+      const result=await panelAction(synced?{action:'list'}:q,workspace,detectHost(),clipboard)
+      if(!result.isError){
+        if(tracking&&q.action==='refresh'&&q.workspace&&!q.pinned)await rememberWorkspace(workspace)
+        Object.assign(result.structuredContent,{codexPanel:!!open,tracking,recent,synced})
+      }
       res.setHeader('Content-Type','application/json')
       res.end(JSON.stringify(result))
     }catch{if(!res.headersSent)reject(400);else res.end()}
@@ -69,6 +79,9 @@ export async function listen(dir,port=0,open=null,clipboard){
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   const args=process.argv.slice(2)
-  const {url,token}=await listen(args.includes('--workspace')?args[args.indexOf('--workspace')+1]:process.env.SESSION_TREE_WORKSPACE||process.cwd(),Number(process.env.SESSION_TREE_WEB_PORT||0),args.includes('--codex-panel')?openThread:null)
+  const panel=args.includes('--codex-panel')
+  if(panel)process.env.SESSION_TREE_HOST='codex'
+  const dir=process.env.SESSION_TREE_WORKSPACE||(args.includes('--workspace')?args[args.indexOf('--workspace')+1]:process.cwd())
+  const {url,token}=await listen(dir,Number(process.env.SESSION_TREE_WEB_PORT||0),panel?openThread:null,undefined,panel)
   console.log(t('web.url'),url+'/#'+token)
 }

@@ -1,4 +1,8 @@
 {
+  "ui.codexSync": "同步历史",
+  "ui.codexSynced": "已核对当前工作区的 {count} 条 Codex 会话。",
+  "tool.codexSync": "按用户要求，只读同步当前工作区的 Codex 会话元数据到分类树。",
+  "error.codexHistory": "无法读取 Codex 会话列表，请检查客户端版本和本机权限。",
   "error.workspaceCache": "无法保存当前工作区，请检查插件数据目录权限。",
   "ui.openThread": "在 Codex 中打开",
   "ui.threadSent": "已请求 Codex 打开会话",

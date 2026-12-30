@@ -8,6 +8,7 @@ import {adapter,detectHost} from './adapters/index.mjs'
 import {t} from './locale.mjs'
 import {resolveWorkspace,rememberWorkspace} from './workspace.mjs'
 import {fields,operations,reply,error,execute} from './core.mjs'
+import {syncCodex} from './codex-history.mjs'
 export const html=fs.readFileSync(new URL('../../ui/app.html',import.meta.url),'utf8')
 const uri='ui://session-tree/app.html'
 export function makeServer(fixed){
@@ -33,11 +34,15 @@ export function makeServer(fixed){
   async function handle(q,panel=false){
     try{
       if(panel&&['copy',...promptActions].includes(q.action))return panelAction(q,'',host())
-      if(q.action==='capabilities'&&host()!=='antigravity')return execute(q,fixed||process.env.SESSION_TREE_WORKSPACE,host())
+      if(q.action==='capabilities'&&!['antigravity','codex'].includes(host()))return execute(q,fixed||process.env.SESSION_TREE_WORKSPACE,host())
       const {dir,remember,scope,recent}=await resolveWorkspace(server,host(),fixed,q.workspace,{
         manual:panel&&q.action==='refresh'&&!q.pinned,
         probeOnly:panel&&q.action==='capabilities',listRoots
       })
+      if(q.action==='codexSync'){
+        const summary=await syncCodex(dir)
+        return reply(t('ui.codexSynced',{count:summary.count}),{...summary,root:dir,success:true})
+      }
       const result=await (panel?panelAction:execute)(q,dir,host())
       if(panel&&!result.isError&&result.structuredContent?.root){
         result.structuredContent.recent=[dir,...(recent||[]).filter(p=>p!==dir)]
@@ -57,6 +62,10 @@ export function makeServer(fixed){
       reply(r.content[0].text,{host:host(),workspace:r.structuredContent.root,explicit:!!q.workspace,language:r.structuredContent.language})
   })
   registerAppTool(server,'session_tree_action',{description:t('tool.action'),_meta:{ui:{visibility:['app']}},inputSchema:panelSchema.shape},q=>handle(q,true))
+  if(process.env.SESSION_TREE_HOST==='codex'&&process.env.SESSION_TREE_CLIENT!=='chatgpt'&&!fixed){
+    server.registerTool('session_tree_sync_codex',{description:t('tool.codexSync'),inputSchema:{workspace:fields.workspace}},
+      q=>handle({...q,action:'codexSync'}))
+  }
   for(const [name,action] of Object.entries(operations)){
     const inputSchema={...fields}
     if(['get','update','move','archive','restore','remove'].includes(name))inputSchema.id=z.string().min(1)

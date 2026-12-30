@@ -1,4 +1,8 @@
 {
+  "ui.codexSync": "Sync history",
+  "ui.codexSynced": "Checked {count} Codex chats for this workspace.",
+  "tool.codexSync": "On request, sync local Codex session metadata for this workspace into the organizer.",
+  "error.codexHistory": "Cannot list Codex sessions. Check the client version and local permissions.",
   "error.workspaceCache": "Could not save the active workspace. Check plugin data access.",
   "ui.openThread": "Open in Codex",
   "ui.threadSent": "Sent to Codex",

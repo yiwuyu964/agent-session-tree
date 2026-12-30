@@ -1,12 +1,31 @@
-# User guide
+# Using Agent Session Tree 2.1
 
-[中文](使用说明.md) · [Installation](../README.md)
+[简体中文](使用说明.md) · [Installation](../README.md) · [Configuration](configuration.md)
 
-1. Choose a trusted local folder. Local mode shares files across tasks without Git. Select the workspace, a folder or an existing session branch and choose **New session branch**. Enter a name, host and required description. Both local and Git branches use this description as the opening task. If desktop RPC is unavailable, copy the first message into a new desktop chat or ask the agent to create and link it. CLI sessions are separate. Folder creation never starts a chat. On a session branch use **Link session** or **Handoff** when automatic creation is unavailable. To enable worktrees, choose **Enable Git** and confirm the existing repository or explicitly initialize the folder. Make an initial commit before creating branches. Existing trees with branch nodes retain Git mode. Use **Connect origin** for a credential-free HTTPS or SSH URL. Copy the push command only after checking the target branch. The plugin never pushes.
-2. Call `session_tree_list` or open the tree. Select the workspace and create a folder named Account. Use its ID as the parent for a new branch, e.g. `feature/login` based on `main`. Worktrees start from committed files only. Selecting a node does not switch your editor or terminal.
-3. Choose a target host. Antigravity can submit a real prompt and consume model quota. Other hosts default to a handoff. Open the shown path, verify it with `git branch --show-current`, and paste the handoff into the new session. Link the ID using **Link session**. Session histories stay in the original clients.
-4. Use **中文 / EN** to change workspace language. The automatic sections are rewritten. Only edit text below the first standalone `<!-- session-tree:notes -->` marker. Refresh after editing or committing if your client has no Stop hook.
-5. Archive finished tasks. Restore them when needed. Remove only unlinks a leaf node. It keeps files, worktrees and conversations. Never clean the hidden data directory.
-6. If a session is pending, check the host before retrying. CLI session lists may differ from desktop lists. For an unavailable worktree, inspect `git worktree list`. If access is denied, check trusted roots, configured workspace, path and client permissions.
+## Open and populate a workspace
 
-For a client without hooks, call `session_tree_refresh` after each turn. For a client without local MCP support, see [ChatGPT](../hosts/chatgpt/README.md). See [configuration](configuration.md) for CLI and event bridge options.
+Open a trusted local directory. Ask the agent to show the session tree and verify its workspace path. The tree contains metadata and notes about existing chats. Classifying or unlinking a node does not move, rename or delete a host conversation.
+
+- **Codex**: Review the four command hooks in the CLI with `/hooks`. Restart, ask for the right panel, then select **Sync history** or request `session_tree_sync_codex`. It lists non-archived local chats with the matching working directory. A separate checkout or nested directory may need a separate sync. See the [Codex guide](../hosts/codex/README.md).
+- **Antigravity**: Open Plugins or the side pane. Ask the agent to run `scripts/sync-sessions.mjs --workspace <absolute-path>` with Node in the terminal for that same project. Do not share the credentials from the environment.
+- **Other clients**: Use the MCP tools or the local Web panel. Automatic collection requires host event forwarding. Link an existing chat using its actual host and ID.
+
+Refresh reloads the existing local index. Use history sync to discover older chats. A sync count includes previously indexed items.
+
+## Organize conversations
+
+Select the root to create a top-level folder. Select a folder to create a nested category. Drag chats or folders to the desired folder, or use **Move to folder**. Drop on the root to move out. Moving into a descendant or another chat is blocked. Search matches local titles, IDs, descriptions, summaries and manual notes, not full conversation bodies.
+
+Selecting a node displays details. In the dedicated Codex panel use ↗ to request a jump to a linked local chat. In Antigravity, copy the title and use Ctrl+K. A conversation link only works in compatible host surfaces.
+
+Archive and restore affect local labels. Removing a leaf keeps the original conversation and records its ID in the dismissal list. To bring it back, explicitly link the same host and ID. The new record does not automatically adopt old notes.
+
+## Follow, refresh and prompts
+
+Pin a supported panel to stay on one workspace. Unpin to resume following reported events. Visible panels check for workspace changes about every 2.5 seconds. Switching chats without producing an event may not update the tree. Automatic content refresh is separate: off, 5, 10, 30 or 60 seconds. It pauses while hidden, editing, dragging or using menus.
+
+Select a preset to copy it. Custom prompts support favorites, categories, ordering, JSON import/export and backup restoration. Variables `{{workspace}}`, `{{folder}}` and `{{session_title}}` expand locally on copy. Review all text before sending it. No prompt is sent automatically.
+
+## Data and recovery
+
+Use the panel to edit descriptions. Keep manual text below the first standalone `<!-- session-tree:notes -->` marker. Back up `.agent-session/` before migration. Never clean the directory; legacy projects can hold uncommitted worktrees. See [migration](migration.md).
