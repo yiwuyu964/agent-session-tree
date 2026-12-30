@@ -45,7 +45,7 @@ export async function listen(dir,port=0,open=null,clipboard){
       if(req.url!=='/action'||req.headers.origin!=='http://'+host)return reject()
       let body=''
       req.setEncoding('utf8')
-      for await(const chunk of req){body+=chunk;if(body.length>32000)return reject(413)}
+      for await(const chunk of req){body+=chunk;if(body.length>1048576)return reject(413)}
       const q=JSON.parse(body)
       if((q.workspace&&q.workspace!==workspace)||(q.repository&&q.repository!==workspace))return reject()
       if(q.action==='openCodexThread'){

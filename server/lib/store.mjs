@@ -121,13 +121,52 @@ async function mutate(cwd,q={}){
       db.version=2
     }
 
+    let unpacked=false
+    for(const x of [...nodes]){
+      if(x.sessions.length>1){
+        const bundled=x.sessions
+        x.kind='folder'
+        x.sessions=[]
+        for(const s of bundled){
+          const cleanTitle=(s.title||'').trim()
+          const displayName=cleanTitle||t('session.name')+' · '+s.id.slice(0,8)
+          const item={...s,title:displayName}
+          delete item.titleKey
+          nodes.push({
+            id:randomUUID(),
+            kind:'session',
+            path:dir,
+            parent:x.id,
+            name:displayName,
+            autoTitle:!cleanTitle||!!s.titleKey||undefined,
+            description:'',
+            created:x.created||now(),
+            sessions:[item]
+          })
+        }
+        unpacked=true
+      }
+    }
     let n=find(q.id),action=q.action||'list'
     if(q.id&&!n)fail('error.node')
+    if(action==='search'){
+      const term=q.query.trim().toLowerCase()
+      const matches=nodes.filter(x=>{
+        const fields=[x.name,x.description,x.summary,...x.sessions.flatMap(s=>[s.title,s.id,s.summary])]
+        if(fields.some(v=>typeof v==='string'&&v.toLowerCase().includes(term)))return true
+        const p=md(x)
+        if(!safe(p))return false
+        const doc=fs.readFileSync(p,'utf8')
+        const notes=doc.split(/^<!-- session-tree:notes -->[ \t]*\r?$/m).slice(1).join('\n')
+        return notes.toLowerCase().includes(term)
+      }).map(x=>x.id)
+      return {matches}
+    }
     if(configChanged)write(cfg,JSON.stringify(config,null,2)+'\n')
     let active=find(db.selected)
     // Purely read-only Git branch display (never mutates Git or fails on non-Git dirs).
     const branch=safe(path.join(dir,'.git'))?current(dir):''
-    let changed=false
+    let changed=unpacked
 
     function upsertSession(sessionId,title,statusCode){
       if(!sessionId||typeof sessionId!=='string')return null
@@ -262,7 +301,7 @@ async function mutate(cwd,q={}){
     const affected=new Set()
     for(let p=n;p;p=find(p.parent))affected.add(p)
     const rerender=db.renderLanguage!==language||!safe(md())
-    const all=['refresh','language','move'].includes(action)||rerender||migrating||!!q.discovered?.length
+    const all=['refresh','language','move'].includes(action)||rerender||migrating||unpacked||!!q.discovered?.length
     const targets=all?nodes:[...affected]
     const tree=(id,depth=0)=>children(id).map(c=>{
       const tag=c.kind==='folder'?'['+t('md.folder')+']':c.sessions.length?'['+c.sessions.length+']':''

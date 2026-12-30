@@ -2,10 +2,26 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
 <title></title><style></style></head><body>
-<header><h1 data-t="app.title"></h1><small id="branchBadge"></small><button id="lang" data-t="ui.language"></button><select id="interval"></select><button id="refresh" data-icon="refresh" data-t="ui.refresh"></button></header>
+<header><h1 data-t="app.title"></h1><small id="branchBadge"></small><button id="lang" data-t="ui.language"></button><select id="prompts"></select><select id="interval"></select><button id="refresh" data-icon="refresh" data-t="ui.refresh"></button></header>
+<section id="switcher" hidden><select id="recent"></select><button id="pin"></button></section>
 <section id="picker"><input id="path" data-p="ui.path"><button class="primary" id="load" data-t="ui.open"></button></section>
+<section hidden id="customPrompts">
+  <h2 data-t="ui.customPromptsTitle"></h2>
+  <form id="promptForm">
+    <label><span data-t="ui.promptLabel"></span><input id="promptLabel" maxlength="80" autocomplete="off" required></label>
+    <label><span data-t="ui.promptText"></span><textarea id="promptText" maxlength="3000" rows="3" required></textarea></label>
+    <small data-t="ui.vars"></small>
+    <label><span data-t="ui.category"></span><input id="category" maxlength="60"></label>
+    <label><input id="favorite" type="checkbox"><span data-t="ui.favorite"></span></label>
+    <footer><button type="button" id="resetPrompt" hidden data-t="ui.reset"></button><button type="button" id="closePrompts" data-t="ui.close"></button><button id="savePrompt" class="primary" type="submit" data-t="ui.promptAdd"></button></footer>
+  </form>
+  <footer><button id="export" data-t="ui.export"></button><button id="import" data-t="ui.import"></button><button id="restore" data-t="ui.restoreBackup"></button></footer>
+  <section id="exchange" hidden><input type="file" id="importFile" accept="application/json,.json" hidden><textarea id="jsonText" data-p="ui.paste" rows="5"></textarea><small data-t="ui.importHint"></small><footer><button id="download" hidden data-t="ui.download"></button><button id="exchangeCancel" data-t="ui.cancel"></button><button id="exchangeOk" class="primary" data-t="ui.done"></button></footer></section>
+  <p id="promptStatus" role="status"></p>
+  <div id="customPromptList"></div>
+</section>
 <main hidden id="main">
-<nav id="tree"></nav>
+<section id="browse"><input type="search" id="search" maxlength="200" data-p="ui.search"><nav id="tree"></nav><small id="noResults" hidden data-t="ui.noResults"></small></section>
 <div id="empty" data-t="ui.organizerEmpty"></div>
 <article>
 <div class="context"><span data-t="ui.target"></span><strong id="title"></strong><small id="info"></small></div>

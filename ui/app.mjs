@@ -9,7 +9,13 @@ const $=id=>document.getElementById(id)
 let data,mode,busy=false,send,language,t,pendingLanguage,follow=false,probing=false,defaultHost='generic',refreshSeconds=10
 const collapsed=new Set()
 const intervalOptions=[0,5,10,30,60]
-let revision=0,savingInterval=false
+import {promptManager} from './prompts.mjs'
+let revision=0,savingInterval=false,pinned=false,dragging=null
+let filter=null,searchVersion=0,searchTimer
+const manager=promptManager({$,t:(...a)=>t(...a),button,copy,request:q=>send({...q,workspace:data?.root}),context:()=>{
+  const n=current(),folder=n?.kind==='folder'?n:data?.nodes.find(x=>x.id===n?.parent)
+  return {workspace:data?.root,folder:folder?.name,session_title:primarySession(n)?.title}
+}})
 function renderIntervalOptions(){
   const sel=$('interval')
   sel.replaceChildren()
@@ -32,6 +38,7 @@ function translate(l){
   document.querySelectorAll('[data-p]').forEach(el=>el.placeholder=t(el.dataset.p))
   $('more').title=t('ui.more');$('more').setAttribute('aria-label',t('ui.more'))
   $('refresh').prepend(icon('refresh'))
+  manager.render()
   renderIntervalOptions()
   if(mode)formLabels()
 }
@@ -63,13 +70,15 @@ async function call(action,args={},automatic=false){
   document.querySelectorAll('button').forEach(b=>b.disabled=true)
   const timer=setTimeout(()=>message(t('ui.pending')),450)
   try{
-    const r=await send({workspace,action,browser:navigator.language,preference:pendingLanguage||(workspace?pref(workspace):undefined),host:$('host').value,...args})
+    const r=await send({workspace,action,pinned,browser:navigator.language,preference:pendingLanguage||(workspace?pref(workspace):undefined),host:$('host').value,...args})
     if(r.isError||!r.structuredContent)throw Error(r.content?.[0]?.text||t('error.request'))
     if(data?.root!==r.structuredContent.root){
       collapsed.clear()
+      resetSearch()
       $('docs').open=$('sessions').open=false
     }
     data=r.structuredContent
+    manager.accept(data)
     if(intervalOptions.includes(data.refreshInterval)&&data.refreshInterval!==refreshSeconds){
       refreshSeconds=data.refreshInterval
       scheduleAutoRefresh()
@@ -79,7 +88,7 @@ async function call(action,args={},automatic=false){
     if(data.manual)remember(data.root,data.manual)
     if(action==='select')$('docs').open=$('sessions').open=false
     render(action==='language')
-    message(data.warning||(action==='refresh'&&args.manual?t('ui.refreshDone'):''),!!data.warning)
+    message(data.promptWarning||data.warning||(action==='refresh'&&args.manual?t('ui.refreshDone'):''),!!(data.promptWarning||data.warning))
   }catch(e){message(e.message,true)}
   finally{clearTimeout(timer);busy=false;$('interval').disabled=savingInterval;document.querySelectorAll('button').forEach(b=>b.disabled=false)}
 }
@@ -116,14 +125,19 @@ function primarySession(n){
 function tree(){
   const {nodes,selected,root}=data
   $('tree').replaceChildren()
+  const visible=filter&&new Set(filter)
+  if(visible)for(const x of nodes)if(visible.has(x.id)){
+    for(let a=x.parent;a&&!visible.has(a);a=nodes.find(y=>y.id===a)?.parent)visible.add(a)
+  }
+  $('noResults').hidden=!filter||!!filter.length
   function item(p,x){
-    const id=x?.id||'',children=nodes.filter(y=>y.parent===id)
+    const id=x?.id||'',children=nodes.filter(y=>y.parent===id&&(!visible||visible.has(y.id)))
     const row=document.createElement('div')
     row.className='node'+(id===selected?' selected':'')
     p.append(row)
     const box=document.createElement('div')
     if(children.length){
-      box.className='children';box.hidden=collapsed.has(id)
+      box.className='children';box.hidden=!visible&&collapsed.has(id)
       p.append(box)
       const toggle=button(row,'',()=>{
         box.hidden=!box.hidden
@@ -139,6 +153,7 @@ function tree(){
     const pick=button(row,'',()=>call('select',{id}),'pick')
     pick.append(icon(isFolder?'folder':'chat'),text(name))
     pick.title=name
+    draggable(row,x)
     if(id===selected)pick.setAttribute('aria-current','true')
     if(x?.archived){
       const badge=document.createElement('small')
@@ -219,6 +234,15 @@ function render(preserve){
   const {nodes,root,selected,readme,doc}=data
   const n=current()
   $('main').hidden=false
+  $('switcher').hidden=!!data.fixed||$('path').readOnly
+  $('recent').replaceChildren()
+  $('recent').setAttribute('aria-label',t('ui.recent'))
+  for(const p of data.recent||[root])$('recent').add(new Option(p,p))
+  $('recent').value=root
+  $('recent').title=root
+  $('pin').hidden=!follow
+  $('pin').textContent=t(pinned?'ui.unpin':'ui.pin')
+  $('pin').setAttribute('aria-pressed',String(pinned))
   $('branchBadge').textContent=data.current?('⎇ '+data.current):''
   $('branchBadge').hidden=!data.current
   $('empty').textContent=t('ui.organizerEmpty')
@@ -227,6 +251,7 @@ function render(preserve){
   if(!preserve){$('form').hidden=true;mode=null}
   $('menu').open=false
   tree()
+  if($('search').value.trim())search()
   $('title').textContent=n?.name||root.split(/[\\/]/).pop()
   $('info').textContent=n?.kind==='folder'?t('ui.infoFolder'):n?t('ui.localKind'):t('ui.workspace')
   $('info').title=root
@@ -238,6 +263,7 @@ function render(preserve){
     const code=document.createElement('small');code.textContent=s.id
     row.append(document.createElement('br'),code)
     if(codexPanel&&threadUrl(s))button(row,t('ui.openSession'),()=>openConversation(n.id,s))
+    if(sessionUrl(s))button(row,t('ui.chatLink'),()=>copy(sessionUrl(s)))
     button(row,t('ui.copyTitle'),()=>copy(s.title||n.name,t('ui.titleCopied')))
     button(row,t('ui.sessionCopy'),()=>copy(s.id))
     $('session').append(row)
@@ -264,7 +290,7 @@ function render(preserve){
   if(n)add('edit')
   add('attach')
   add('pathCopy',()=>copy(root))
-  if(!$('path').readOnly)add('switch',()=>{$('picker').hidden=false;$('path').select()})
+  if(!$('path').readOnly&&!data.fixed&&!pinned)add('switch',()=>{$('picker').hidden=false;$('path').select()})
   if(n){
     add(n.archived?'restore':'archive',()=>call('archive',{id:selected,archived:!n.archived}))
     if(!nodes.some(x=>x.parent===selected))add('delete')
@@ -272,7 +298,7 @@ function render(preserve){
 }
 
 document.addEventListener('click',e=>{if(!$('menu').contains(e.target))$('menu').open=false})
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){$('menu').open=false;$('form').hidden=true;$('picker').hidden=!!data}})
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){$('menu').open=false;$('form').hidden=true;$('customPrompts').hidden=true;$('picker').hidden=!!data}})
 $('cancel').onclick=()=>$('form').hidden=true
 $('form').onsubmit=e=>{
   e.preventDefault()
@@ -304,19 +330,79 @@ async function copy(value,customMsg){
   }catch{}
   if(send){
     try{
-      const r=await send({action:'copy',text:value,workspace:data.root})
+      const r=await send({action:'copy',text:value,workspace:data?.root})
       if(r?.structuredContent?.copied)return message(customMsg||t('ui.copied'))
     }catch{}
   }
   message(value)
 }
+function resetSearch(){
+  clearTimeout(searchTimer);searchVersion++;filter=null;$('search').value=''
+}
+function search(){
+  clearTimeout(searchTimer)
+  const query=$('search').value.trim(),version=++searchVersion,workspace=data.root
+  if(!query){filter=null;tree();return}
+  searchTimer=setTimeout(async()=>{
+    try{
+      const r=await send({action:'search',workspace,query})
+      if(version!==searchVersion||workspace!==data.root)return
+      if(!r.structuredContent?.matches)throw Error()
+      filter=r.structuredContent.matches
+      tree()
+    }catch{message(t('error.request'),true)}
+  },180)
+}
+$('search').oninput=search
+function draggable(row,x){
+  if(x){
+    row.draggable=true
+    row.title=t('ui.drag')
+    row.ondragstart=e=>{
+      if(editing()||busy){e.preventDefault();return}
+      dragging=x.id
+      e.dataTransfer.setData('text/plain',x.id)
+      e.dataTransfer.effectAllowed='move'
+    }
+    row.ondragend=()=>{dragging=null;document.querySelectorAll('.drop').forEach(r=>r.classList.remove('drop'))}
+  }
+  if(x&&x.kind!=='folder')return
+  const allowed=()=>{
+    if(!dragging||busy)return false
+    for(let p=x;p;p=data.nodes.find(y=>y.id===p.parent))if(p.id===dragging)return false
+    return true
+  }
+  row.ondragover=e=>{if(allowed()){e.preventDefault();row.classList.add('drop')}}
+  row.ondragleave=()=>row.classList.remove('drop')
+  row.ondrop=e=>{
+    e.preventDefault();row.classList.remove('drop')
+    if(!allowed())return
+    const id=dragging,parent=x?.id||''
+    dragging=null;collapsed.delete(parent);resetSearch()
+    call('move',{id,parent})
+  }
+}
+$('pin').onclick=()=>{
+  pinned=!pinned;revision++
+  $('pin').textContent=t(pinned?'ui.unpin':'ui.pin')
+  $('pin').setAttribute('aria-pressed',String(pinned))
+  scheduleFollow()
+  if(pinned)message(t('ui.pinned'))
+  else{message('');followWorkspace(true)}
+}
+$('recent').onchange=async()=>{
+  if(editing()||busy){$('recent').value=data.root;return}
+  const workspace=$('recent').value
+  await call('refresh',{workspace})
+  $('recent').value=data.root
+}
 $('load').onclick=()=>call('refresh')
 $('path').onkeydown=e=>{if(e.key==='Enter')call('refresh')}
 function editing(){
-  return savingInterval||$('menu').open||!$('form').hidden||(!$('picker').hidden&&(!!data||!!$('path').value||document.activeElement===$('path')))
+  return dragging!==null||savingInterval||$('menu').open||!$('form').hidden||!$('customPrompts').hidden||(!$('picker').hidden&&(!!data||!!$('path').value||document.activeElement===$('path')))
 }
 async function followWorkspace(force=false){
-  if(!follow||!send||document.hidden||busy||editing()||(!force&&probing))return
+  if(pinned||!follow||!send||document.hidden||busy||editing()||(!force&&probing))return
   if(force)return call('refresh',{manual:true},true)
   probing=true
   const snapshot=revision
@@ -336,14 +422,16 @@ async function silentRefresh(){
   probing=true
   const snapshot=revision
   try{
-    const r=await send({workspace:follow?undefined:data.root,action:'list',browser:navigator.language})
+    const r=await send({workspace:follow&&!pinned?undefined:data.root,action:'list',browser:navigator.language})
     if(snapshot!==revision||document.hidden||busy||editing()||!refreshSeconds)return
     if(r.isError||!r.structuredContent)return
     if(data?.root!==r.structuredContent.root){
       collapsed.clear()
+      resetSearch()
       $('docs').open=$('sessions').open=false
     }
     data=r.structuredContent
+    manager.accept(data)
     if(intervalOptions.includes(data.refreshInterval)&&data.refreshInterval!==refreshSeconds){
       refreshSeconds=data.refreshInterval
       scheduleAutoRefresh()
@@ -359,7 +447,7 @@ function scheduleAutoRefresh(){
 }
 function scheduleFollow(){
   clearInterval(poll)
-  if(follow&&!document.hidden)poll=setInterval(()=>followWorkspace(),2500)
+  if(follow&&!pinned&&!document.hidden)poll=setInterval(()=>followWorkspace(),2500)
   scheduleAutoRefresh()
 }
 window.addEventListener('focus',()=>followWorkspace())
@@ -388,7 +476,7 @@ $('interval').onchange=async()=>{
 }
 $('refresh').onclick=()=>{
   if(!$('form').hidden){$('form').querySelector('input:required,textarea,select')?.focus();return}
-  if(follow&&$('picker').hidden)return followWorkspace(true)
+  if(follow&&!pinned&&$('picker').hidden)return followWorkspace(true)
   call('refresh',{manual:true})
 }
 $('lang').onclick=()=>{
@@ -398,7 +486,7 @@ $('lang').onclick=()=>{
   else{pendingLanguage=next;message(t('ui.path'))}
 }
 connect((v,callServer,web,openLinkFn)=>{
-  if(data&&editing())return
+  if(data&&(pinned||editing()))return
   follow=!web&&v.host==='antigravity'
   scheduleFollow()
   codexPanel=web&&v.codexPanel

@@ -89,14 +89,21 @@ export async function resolveWorkspace(server,host,fixed,requested,{manual=false
   }
   const dynamic=host==='antigravity'&&!allowed.length
   const scope=allowed.length===1?allowed[0]:undefined
-  if(host==='antigravity'&&!pin&&manual&&requested)return {dir:root(local(requested)),remember:true,scope}
   let cachedList=[]
   if(host==='antigravity'&&!pin){
     try{cachedList=read(cachePath(),null,probeOnly&&!requested,scope)}catch{cachedList=[]}
   }
   if(dynamic)allowed=cachedList
   const cached=dynamic&&allowed.length>0
-  if(cached&&!requested)return {dir:allowed[0],remember:false}
+  const recent=[]
+  if(!pin&&!probeOnly)for(const p of [...allowed,...cachedList]){
+    try{
+      const candidate=root(p)
+      if(!recent.some(x=>same(x,candidate)))recent.push(candidate)
+    }catch{}
+  }
+  if(host==='antigravity'&&!pin&&manual&&requested)return {dir:root(local(requested)),remember:true,scope,recent}
+  if(cached&&!requested)return {dir:allowed[0],remember:false,recent}
   if(!allowed.length)allowed=[local(process.cwd())]
   let picked=requested
   if(!picked){
@@ -117,5 +124,5 @@ export async function resolveWorkspace(server,host,fixed,requested,{manual=false
     if(!same(p,dir)&&cached)return false
     try{return same(root(p),dir)}catch{return false}
   }))fail('error.path')
-  return {dir,remember:dynamic&&activate}
+  return {dir,remember:dynamic&&activate,recent}
 }

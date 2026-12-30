@@ -3,7 +3,7 @@ import {RootsListChangedNotificationSchema} from '@modelcontextprotocol/sdk/type
 import {registerAppResource,registerAppTool,RESOURCE_MIME_TYPE} from '@modelcontextprotocol/ext-apps/server'
 import {z} from 'zod'
 import fs from 'node:fs'
-import {panelAction,panelSchema} from './panel.mjs'
+import {panelAction,panelSchema,promptActions} from './panel.mjs'
 import {adapter,detectHost} from './adapters/index.mjs'
 import {t} from './locale.mjs'
 import {resolveWorkspace,rememberWorkspace} from './workspace.mjs'
@@ -32,12 +32,17 @@ export function makeServer(fixed){
   })
   async function handle(q,panel=false){
     try{
+      if(panel&&['copy',...promptActions].includes(q.action))return panelAction(q,'',host())
       if(q.action==='capabilities'&&host()!=='antigravity')return execute(q,fixed||process.env.SESSION_TREE_WORKSPACE,host())
-      const {dir,remember,scope}=await resolveWorkspace(server,host(),fixed,q.workspace,{
-        manual:panel&&q.action==='refresh',
+      const {dir,remember,scope,recent}=await resolveWorkspace(server,host(),fixed,q.workspace,{
+        manual:panel&&q.action==='refresh'&&!q.pinned,
         probeOnly:panel&&q.action==='capabilities',listRoots
       })
       const result=await (panel?panelAction:execute)(q,dir,host())
+      if(panel&&!result.isError&&result.structuredContent?.root){
+        result.structuredContent.recent=[dir,...(recent||[]).filter(p=>p!==dir)]
+        result.structuredContent.fixed=!!(fixed||process.env.SESSION_TREE_WORKSPACE)
+      }
       if(remember&&!result.isError&&!await rememberWorkspace(dir,{},scope))result.structuredContent.warning=t('error.workspaceCache')
       return result
     }catch(e){return error(e)}
