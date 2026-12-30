@@ -2,6 +2,7 @@ import {workspaceRoot} from '../server/lib/mode.mjs'
 import {rememberWorkspace} from '../server/lib/workspace.mjs'
 import {operate} from '../server/lib/store.mjs'
 import {shortTitle} from '../server/lib/history.mjs'
+import {normalizeSessionId} from '../server/lib/security.mjs'
 import {threadUrl} from '../shared/codex-link.mjs'
 
 // Codex user hooks do not inherit the MCP server's env block.
@@ -13,10 +14,11 @@ async function observe(){
   const e=JSON.parse(raw.replace(/^\uFEFF/,''))
   const event=e.hook_event_name
   if(!['SessionStart','UserPromptSubmit','PreToolUse','Stop'].includes(event))return
-  const session=e.session_id||e.thread_id
+  const session=normalizeSessionId(e.session_id||e.thread_id)
   if(!threadUrl({host:'codex',id:session}))return
   const dir=workspaceRoot(e.cwd)
-  if(event!=='Stop')await rememberWorkspace(dir)
+  const background=event==='Stop'
+  await rememberWorkspace(dir,{},undefined,{ifEmpty:background})
   if(event==='PreToolUse')return
   const title=event==='UserPromptSubmit'?shortTitle(e.prompt):undefined
   await operate(dir,{host:'codex',action:event==='Stop'?'stop':'collect',session,title})

@@ -10,7 +10,8 @@
 | --- | --- |
 | `--target` | antigravity（默认）、codex、claude、deepseek-harness、generic、chatgpt、all |
 | `--lang` | zh-CN 或 en-US，设置安装体验及生成配置的默认语言 |
-| `--workspace` | 本地绝对路径。Claude 由此合并项目配置；新建的 Codex MCP 配置可由此固定目录 |
+| `--workspace` | 本地绝对路径。Claude 由此合并项目配置；Codex MCP 配置可由此固定或更新绑定目录 |
+| `--clear-workspace` | 仅用于 Codex 重复安装时显式取消已固定的 `SESSION_TREE_WORKSPACE`，恢复自动跟随 |
 | `--dry-run` | 仅预览，不写入 |
 | `--upgrade` | 允许替换已有运行目录，升级时备份旧副本 |
 | `--config-only` | 跳过运行副本安装。涉及模板和配置写入，须保留被引用的源码目录与依赖 |

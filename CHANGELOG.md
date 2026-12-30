@@ -1,5 +1,13 @@
 # 更新记录 · Changelog
 
+## 2.1.1 · BUG 修复与深度回归
+
+- **修复后台 Stop / PreToolUse 抢占活跃工作区（P1）**：`rememberWorkspace` 新增 `ifEmpty` 选项，后台 `Stop` 与 Antigravity `PreToolUse` 在已有其他活跃工作区时不再覆盖 `workspace.json` 顶部 `root`，同时继续更新所属项目的 `tree.json` 与 `README.md`。
+- **修复手动关联会话导致原会话意外变为文件夹（P1）**：严格区分 `folder`（分类容器）与 `session`（单条会话），选中已有 `session` 节点执行 `attach` 时在其所属父文件夹下新建同级 `session` 节点，绝不向普通 `session` 追加第二条会话，同时保留旧版多会话节点自动拆分兼容。
+- **修复会话 ID 首尾空格导致重复收录及防复活失效（P1）**：新增统一 `normalizeSessionId()`（裁剪首尾空白、拒绝空值与控制字符、保留大小写与非 UUID 宿主格式），贯穿 `store.mjs`、Hooks 与历史同步全链路。
+- **修复 Codex Worktree 历史会话同步遗漏（P2）**：在 `mode.mjs` 新增纯只读 `worktreePaths()`，分离原始目录、主工作区根与查询目录集合，从主仓库或任意 Worktree 发起同步均可分页拉全并按 `cwd` 归属严格过滤去重。
+- **修复 Codex 重复安装时 `--lang` / `--workspace` 不生效（P2）**：升级 `scripts/install.mjs` 的 TOML 合并逻辑，兼容独立 `[mcp_servers.agent-session-tree.env]` 子表与内联 `env = { ... }`，新增 `--clear-workspace` 取消固定工作区，保留用户注释与其他 MCP Server，不可安全合并时输出候选文件。
+
 ## 2.1.0 · 本地开发中的 Codex 适配
 
 - Codex 专用安装路径为 `~/.agent-session-tree/codex-runtime`。单独部署 MCP、四类原生 Hook 和个人 Skill。

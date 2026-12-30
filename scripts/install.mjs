@@ -11,13 +11,16 @@ import {choose,t} from '../server/lib/locale.mjs'
 const args=process.argv.slice(2)
 const has=k=>args.includes('--'+k)
 const opt=(k,d)=>has(k)?args[args.indexOf('--'+k)+1]:d
+const hasLang=has('lang')
 const lang=opt('lang',choose())
 process.env.SESSION_TREE_LANG=lang
 const target=opt('target','antigravity')
 const dry=has('dry-run')
 const src=path.dirname(fileURLToPath(new URL('../package.json',import.meta.url)))
 const home=local(opt('home',os.homedir()))
-const workspace=has('workspace')?local(opt('workspace')):null
+const hasWorkspace=has('workspace')
+const clearWorkspace=has('clear-workspace')
+const workspace=hasWorkspace?local(opt('workspace')):null
 const dir=path.join(home,'.agent-session-tree')
 const stamp=Date.now()+'-'+randomUUID().slice(0,8)
 const join=path.join
@@ -131,6 +134,131 @@ function deploy(dest,ag){
   try{fs.renameSync(stage,dest)}catch(e){if(backup)fs.renameSync(backup,dest);throw e}
   return dest
 }
+function parseInlineEnv(raw){
+  const body=raw.trim()
+  if(!body.startsWith('{')||!body.endsWith('}'))return null
+  const inner=body.slice(1,-1).trim()
+  const entries=[]
+  if(!inner)return entries
+  let i=0
+  while(i<inner.length){
+    while(i<inner.length&&/[\s,]/.test(inner[i]))i++
+    if(i>=inner.length)break
+    const km=inner.slice(i).match(/^([A-Za-z0-9_-]+)\s*=\s*/)
+    if(!km)return null
+    const k=km[1];i+=km[0].length
+    const q=inner[i]
+    if(q!=='"'&&q!=="'")return null
+    let j=i+1,val=''
+    if(q==='"'){
+      while(j<inner.length&&inner[j]!=='"'){
+        if(inner[j]==='\\'){j++;if(j>=inner.length)return null;val+='\\'+inner[j]}
+        else val+=inner[j]
+        j++
+      }
+      if(j>=inner.length)return null
+      try{val=JSON.parse('"'+val+'"')}catch{return null}
+    }else{
+      while(j<inner.length&&inner[j]!=="'"){val+=inner[j];j++}
+      if(j>=inner.length)return null
+    }
+    entries.push([k,val])
+    i=j+1
+    while(i<inner.length&&/\s/.test(inner[i]))i++
+    if(i<inner.length&&inner[i]!==',')return null
+  }
+  return entries
+}
+
+function updateCodexToml(old,{node,entry,root,fallbackRuntime}){
+  const eol=old.includes('\r\n')?'\r\n':'\n'
+  const lines=old?old.split(/\r?\n/):[]
+  const headerIdx=lines.findIndex(l=>/^\s*\[mcp_servers\.agent-session-tree\]\s*(?:#.*)?$/.test(l))
+  const buildFresh=()=>{
+    const env={SESSION_TREE_HOST:'codex',SESSION_TREE_LANG:lang}
+    if(workspace&&!clearWorkspace)env.SESSION_TREE_WORKSPACE=unix(workspace)
+    const pairs=Object.entries(env).map(([k,v])=>k+' = '+JSON.stringify(v)).join(eol)
+    return '[mcp_servers.agent-session-tree]'+eol+'command = '+JSON.stringify(node)+eol+'args = ['+entry+']'+eol+eol+'[mcp_servers.agent-session-tree.env]'+eol+pairs+eol
+  }
+  if(headerIdx===-1){
+    const prefix=old.trimEnd()
+    return (prefix?prefix+eol+eol:'')+buildFresh()
+  }
+  const sectionEnd=start=>{
+    let end=lines.length
+    for(let i=start+1;i<lines.length;i++){
+      if(/^\s*\[/.test(lines[i])){end=i;break}
+    }
+    return end
+  }
+  const mainEnd=sectionEnd(headerIdx)
+  const mainSlice=lines.slice(headerIdx,mainEnd)
+  const argsIdx=mainSlice.findIndex(l=>/^\s*args\s*=/.test(l))
+  if(argsIdx<0)return null
+  const found=mainSlice[argsIdx].match(/^\s*args\s*=\s*\[\s*(['"])([^'"\r\n]+)\1\s*\]/)
+  if(!found||![root,fallbackRuntime].some(p=>path.resolve(found[2])===path.join(p,'server','index.mjs')))return null
+  mainSlice[argsIdx]=mainSlice[argsIdx].replace(found[0],'args = ['+entry+']')
+  const cmdIdx=mainSlice.findIndex(l=>/^\s*command\s*=/.test(l))
+  if(cmdIdx>=0)mainSlice[cmdIdx]='command = '+JSON.stringify(node)
+
+  const envHeaderIdx=lines.findIndex(l=>/^\s*\[mcp_servers\.agent-session-tree\.env\]\s*(?:#.*)?$/.test(l))
+  const inlineIdx=mainSlice.findIndex(l=>/^\s*env\s*=/.test(l))
+  if(inlineIdx>=0&&envHeaderIdx>=0)return null
+
+  const applyEnvUpdates=pairs=>{
+    const map=new Map(pairs)
+    if(!map.has('SESSION_TREE_HOST'))map.set('SESSION_TREE_HOST','codex')
+    if(hasLang||!map.has('SESSION_TREE_LANG'))map.set('SESSION_TREE_LANG',lang)
+    if(clearWorkspace)map.delete('SESSION_TREE_WORKSPACE')
+    else if(hasWorkspace&&workspace)map.set('SESSION_TREE_WORKSPACE',unix(workspace))
+    return [...map.entries()]
+  }
+
+  if(inlineIdx>=0){
+    const m=mainSlice[inlineIdx].match(/^(\s*env\s*=\s*)(\{.*\})(\s*(?:#.*)?)$/)
+    if(!m)return null
+    const parsed=parseInlineEnv(m[2])
+    if(!parsed)return null
+    const next=applyEnvUpdates(parsed)
+    mainSlice[inlineIdx]=m[1]+'{ '+next.map(([k,v])=>k+' = '+JSON.stringify(v)).join(', ')+' }'+m[3]
+    return [...lines.slice(0,headerIdx),...mainSlice,...lines.slice(mainEnd)].join(eol)
+  }
+
+  const nextLines=[...lines.slice(0,headerIdx),...mainSlice,...lines.slice(mainEnd)]
+  const updatedEnvIdx=nextLines.findIndex(l=>/^\s*\[mcp_servers\.agent-session-tree\.env\]\s*(?:#.*)?$/.test(l))
+  if(updatedEnvIdx>=0){
+    let envEnd=nextLines.length
+    for(let i=updatedEnvIdx+1;i<nextLines.length;i++){
+      if(/^\s*\[/.test(nextLines[i])){envEnd=i;break}
+    }
+    const envSlice=nextLines.slice(updatedEnvIdx,envEnd)
+    const setOrAdd=(k,v)=>{
+      const idx=envSlice.findIndex(l=>new RegExp('^\\s*'+k+'\\s*=').test(l))
+      if(idx>=0)envSlice[idx]=k+' = '+JSON.stringify(v)
+      else{
+        let ins=envSlice.length
+        while(ins>1&&envSlice[ins-1].trim()==='')ins--
+        envSlice.splice(ins,0,k+' = '+JSON.stringify(v))
+      }
+    }
+    if(!envSlice.some(l=>/^\s*SESSION_TREE_HOST\s*=/.test(l)))setOrAdd('SESSION_TREE_HOST','codex')
+    if(hasLang||!envSlice.some(l=>/^\s*SESSION_TREE_LANG\s*=/.test(l)))setOrAdd('SESSION_TREE_LANG',lang)
+    if(clearWorkspace){
+      for(let i=envSlice.length-1;i>=1;i--)if(/^\s*SESSION_TREE_WORKSPACE\s*=/.test(envSlice[i]))envSlice.splice(i,1)
+    }else if(hasWorkspace&&workspace){
+      setOrAdd('SESSION_TREE_WORKSPACE',unix(workspace))
+    }
+    return [...nextLines.slice(0,updatedEnvIdx),...envSlice,...nextLines.slice(envEnd)].join(eol)
+  }
+
+  const envPairs=applyEnvUpdates([])
+  const insertBlock=['','[mcp_servers.agent-session-tree.env]',...envPairs.map(([k,v])=>k+' = '+JSON.stringify(v))]
+  let insAt=headerIdx+mainSlice.length
+  while(insAt>headerIdx+1&&nextLines[insAt-1].trim()==='')insAt--
+  nextLines.splice(insAt,0,...insertBlock)
+  return nextLines.join(eol)
+}
+
 function install(){
   if(has('help'))return console.log(t('install.help'))
   if(!['all','antigravity','claude','codex','deepseek-harness','generic','chatgpt'].includes(target)||!['en-US','zh-CN'].includes(lang))throw Error(t('install.help'))
@@ -150,19 +278,15 @@ function install(){
     if(/[&|<>$%\x60"!\r\n]/.test(node+runtime))throw Error(t('error.path'))
     const hooks=read(join(src,'hosts/codex/hooks.json')).replaceAll('{{ROOT}}',runtime).replaceAll('{{NODE}}',node)
     const old=safe(cfg)?read(cfg):''
-    const marker='[mcp_servers.agent-session-tree]'
-    const start=old.indexOf(marker)
     const entry=JSON.stringify(runtime+'/server/index.mjs')
-    if(start===-1){
-      const env={SESSION_TREE_HOST:'codex',SESSION_TREE_LANG:lang}
-      if(workspace)env.SESSION_TREE_WORKSPACE=unix(workspace)
-      const pairs=Object.entries(env).map(([k,v])=>k+' = '+JSON.stringify(v)).join('\n')
-      write(cfg,old.trimEnd()+'\n\n'+marker+'\ncommand = '+JSON.stringify(node)+'\nargs = ['+entry+']\n\n[mcp_servers.agent-session-tree.env]\n'+pairs+'\n')
+    const updated=updateCodexToml(old,{node,entry,root,fallbackRuntime:join(dir,'runtime')})
+    if(updated===null){
+      const freshEnv={SESSION_TREE_HOST:'codex',SESSION_TREE_LANG:lang}
+      if(workspace&&!clearWorkspace)freshEnv.SESSION_TREE_WORKSPACE=unix(workspace)
+      const pairs=Object.entries(freshEnv).map(([k,v])=>k+' = '+JSON.stringify(v)).join('\n')
+      candidate(cfg,'[mcp_servers.agent-session-tree]\ncommand = '+JSON.stringify(node)+'\nargs = ['+entry+']\n\n[mcp_servers.agent-session-tree.env]\n'+pairs+'\n')
     }else{
-      const part=old.slice(start).split(/\r?\n(?=\[)/)[0]
-      const found=part.match(/^args\s*=\s*\[\s*(['"])([^'"\r\n]+)\1\s*\]/m)
-      if(!found||![root,join(dir,'runtime')].some(p=>path.resolve(found[2])===path.join(p,'server','index.mjs')))throw Error(t('install.candidate')+' '+cfg)
-      write(cfg,old.slice(0,start)+part.replace(found[0],'args = ['+entry+']')+old.slice(start+part.length))
+      write(cfg,updated)
     }
     merge(join(configDir,'hooks.json'),hooks,'hooks')
     write(join(home,'.agents','skills','session-tree','SKILL.md'),read(join(src,'hosts/codex/SKILL.md')))

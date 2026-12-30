@@ -7,7 +7,7 @@ export async function connect(load){
     load(r.structuredContent||{},call,true,null)
     return
   }
-  const app=new App({name:'agent-session-tree',version:'2.1.0'})
+  const app=new App({name:'agent-session-tree',version:'2.1.1'})
   function theme(ctx){if(ctx?.theme)applyDocumentTheme(ctx.theme);if(ctx?.styles?.variables)applyHostStyleVariables(ctx.styles.variables)}
   app.onhostcontextchanged=theme
   const call=args=>app.callServerTool({name:'session_tree_action',arguments:args})

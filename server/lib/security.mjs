@@ -16,3 +16,9 @@ export function safe(file){
   if(st?.isSymbolicLink())fail('error.path')
   return st
 }
+export function normalizeSessionId(value){
+  if(typeof value!=='string')return null
+  const id=value.trim()
+  if(!id||id.length>240||/[\x00-\x1f\x7f]/.test(id))return null
+  return id
+}

@@ -15,7 +15,7 @@ export function directory(p){
 function mainWorktreeRoot(dir){
   const marker=path.join(dir,'.git')
   const stat=safe(marker)
-  if(!stat||!stat.isFile())return dir
+  if(!stat||!stat.isFile()||stat.size>8192)return dir
   try{
     const pointer=fs.readFileSync(marker,'utf8').trim().match(/^gitdir: (.+)$/)
     if(!pointer)return dir
@@ -42,4 +42,32 @@ export function workspaceRoot(p){
     }
     if(dir===path.dirname(dir))return start
   }
+}
+
+// Purely read-only: enumerate verified reciprocal Git worktrees belonging to mainDir.
+export function worktreePaths(p){
+  const main=workspaceRoot(p)
+  const out=[main]
+  const same=(a,b)=>path.relative(a,b)===''
+  try{
+    const gitDir=path.join(main,'.git')
+    if(!safe(gitDir)?.isDirectory())return out
+    const wtRoot=path.join(gitDir,'worktrees')
+    if(!safe(wtRoot)?.isDirectory())return out
+    for(const entry of fs.readdirSync(wtRoot)){
+      try{
+        const admin=path.join(wtRoot,entry)
+        if(!safe(admin)?.isDirectory())continue
+        const back=path.join(admin,'gitdir')
+        const st=safe(back)
+        if(!st?.isFile()||st.size>8192)continue
+        const raw=fs.readFileSync(back,'utf8').trim()
+        if(!raw||/^[/\\]{2}/.test(raw))continue
+        const markerPath=path.isAbsolute(raw)?raw:path.resolve(admin,raw)
+        const wtDir=directory(path.dirname(markerPath))
+        if(same(mainWorktreeRoot(wtDir),main)&&!out.some(x=>same(x,wtDir)))out.push(wtDir)
+      }catch{}
+    }
+  }catch{}
+  return out
 }

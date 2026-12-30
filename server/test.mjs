@@ -139,3 +139,8 @@ for(const suite of ['classification','workspace','observer','panel','modes','des
 }
 await import('./tests/prompts.mjs')
 await import('./tests/codex.mjs')
+
+await import('./tests/workspace-race.mjs')
+await import('./tests/session-identity.mjs')
+await import('./tests/codex-worktrees.mjs')
+await import('./tests/installer-codex.mjs')

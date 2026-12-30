@@ -1,8 +1,9 @@
 import {spawn} from 'node:child_process'
 import {createInterface} from 'node:readline'
 import path from 'node:path'
-import {workspaceRoot} from './mode.mjs'
+import {directory,workspaceRoot,worktreePaths} from './mode.mjs'
 import {shortTitle} from './history.mjs'
+import {normalizeSessionId} from './security.mjs'
 import {threadUrl} from '../../shared/codex-link.mjs'
 import {t,fail} from './locale.mjs'
 
@@ -42,32 +43,46 @@ export async function withServer(callback){
     })
   }
   try{
-    await call('initialize',{clientInfo:{name:'agent_session_tree',title:'Agent Session Tree',version:'2.1.0'}})
+    await call('initialize',{clientInfo:{name:'agent_session_tree',title:'Agent Session Tree',version:'2.1.1'}})
     send({method:'initialized',params:{}})
     return await callback(call)
   }finally{lines.close();child.stdin.end();child.kill()}
 }
+
 export async function listChats(dir,call){
-  const workspace=workspaceRoot(dir)
-  const items=new Map(),seen=new Set()
-  let cursor=null
-  do{
-    if(seen.has(cursor)||seen.size>=1000)fail('error.pagination')
-    seen.add(cursor)
-    const page=await call('thread/list',{cwd:workspace,limit:100,archived:false,cursor})
-    if(!Array.isArray(page?.data))fail('error.codexHistory')
-    for(const x of page.data){
-      if(!threadUrl({host:'codex',id:x?.id}))continue
-      try{if(path.relative(workspaceRoot(x.cwd),workspace))continue}catch{continue}
-      items.set(x.id,{id:x.id,title:shortTitle(x.name||x.preview||'',80),status:x.status?.type==='active'?'active':'completed'})
-    }
-    cursor=page.nextCursor
-  }while(cursor)
+  const source=directory(dir)
+  const workspace=workspaceRoot(source)
+  const same=(a,b)=>path.relative(a,b)===''
+  const queryRoots=[]
+  for(const candidate of [workspace,source,...worktreePaths(workspace)]){
+    if(!queryRoots.some(x=>same(x,candidate)))queryRoots.push(candidate)
+  }
+  const items=new Map()
+  for(const qRoot of queryRoots){
+    const seen=new Set()
+    let cursor=null
+    do{
+      if(seen.has(cursor)||seen.size>=1000)fail('error.pagination')
+      seen.add(cursor)
+      const page=await call('thread/list',{cwd:qRoot,limit:100,archived:false,cursor})
+      if(!Array.isArray(page?.data))fail('error.codexHistory')
+      for(const x of page.data){
+        const id=normalizeSessionId(x?.id)
+        if(!id||!threadUrl({host:'codex',id}))continue
+        try{if(path.relative(workspaceRoot(x.cwd),workspace))continue}catch{continue}
+        items.set(id,{id,title:shortTitle(x.name||x.preview||'',80),status:x.status?.type==='active'?'active':'completed'})
+      }
+      cursor=page.nextCursor
+    }while(cursor)
+  }
   return [...items.values()]
 }
+
 export async function syncCodex(dir){
-  const discovered=await withServer(call=>listChats(dir,call))
+  const source=directory(dir)
+  const workspace=workspaceRoot(source)
+  const discovered=await withServer(call=>listChats(source,call))
   const {operate}=await import('./store.mjs')
-  const result=await operate(dir,{action:'collect',host:'codex',discovered})
+  const result=await operate(workspace,{action:'collect',host:'codex',discovered})
   return {count:discovered.length,nodes:result.nodes.length}
 }

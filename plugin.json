@@ -2,7 +2,7 @@
   "name": "agent-session-tree",
   "displayName": "分支会话树",
   "description": "按工作区收录已有会话，用多级文件夹分类，不改动对话和 Git 状态。",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "suggestedPrompts": [
     "打开当前项目的分支会话树",
     "同步当前工作区的所有历史会话到分支会话树，不要挪动我已经在文件夹里分好类的会话。",

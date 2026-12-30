@@ -1,4 +1,5 @@
 import {fail,t} from './locale.mjs'
+import {normalizeSessionId} from './security.mjs'
 export function shortTitle(input,limit=48){
   if(typeof input!=='string')return ''
   const chars=Array.from(input.replace(/\s+/g,' ').trim())
@@ -23,9 +24,10 @@ export async function history({preview=false}={}){
     if(!res.ok)throw Error(t('error.request')+' HTTP '+res.status)
     const data=await res.json()
     for(const c of data.conversations??[]){
-      if(typeof c?.id!=='string'||!c.id.trim()||c.annotations?.archived)continue
+      const id=normalizeSessionId(c?.id)
+      if(!id||c.annotations?.archived)continue
       if((c.metadata?.projectId||c.projectId||projectId)!==projectId)continue
-      items.set(c.id,{id:c.id,title:shortTitle(c.annotations?.title||c.state?.summary,60),
+      items.set(id,{id,title:shortTitle(c.annotations?.title||c.state?.summary,60),
         status:c.state?.runState==='RUN_STATE_RUNNING'?'active':'completed'})
     }
     pageToken=data.nextPageToken||''

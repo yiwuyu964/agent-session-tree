@@ -50,11 +50,12 @@ function read(file,known,probeOnly=false,scope){
     return dirs
   }catch{return []}
 }
-export async function rememberWorkspace(dir,event,manualRoot){
+export async function rememberWorkspace(dir,event,manualRoot,{ifEmpty=false}={}){
   let locked=false,lock,tmp
   try{
     const file=cachePath(event,true)
     const prior=read(file,null,true,manualRoot)
+    if(ifEmpty&&prior[0])return true
     if(prior[0]&&same(prior[0],dir)&&(!manualRoot||prior.manual))return true
     lock=file+'.lock'
     for(let i=0;i<80;i++){
@@ -63,6 +64,7 @@ export async function rememberWorkspace(dir,event,manualRoot){
     }
     if(!locked)return false
     const previous=read(file,null,false,manualRoot)
+    if(ifEmpty&&previous.length)return true
     if(previous.length&&same(previous[0],dir)&&(!manualRoot||previous.manual))return true
     const recent=[dir,...previous.filter(p=>!same(dir,p))].slice(0,limit)
     tmp=file+'.'+randomUUID()

@@ -4,7 +4,7 @@ import {randomUUID} from 'node:crypto'
 import {setTimeout as sleep} from 'node:timers/promises'
 import {workspaceRoot as root} from './mode.mjs'
 import {current} from './git.mjs'
-import {safe,local} from './security.mjs'
+import {safe,local,normalizeSessionId} from './security.mjs'
 import {t,locale,choose,legacy,fail} from './locale.mjs'
 import {languages} from '../../shared/i18n/index.mjs'
 import {markdown} from './markdown.mjs'
@@ -167,14 +167,21 @@ async function mutate(cwd,q={}){
     // Purely read-only Git branch display (never mutates Git or fails on non-Git dirs).
     const branch=safe(path.join(dir,'.git'))?current(dir):''
     let changed=unpacked
+    const normDismissed=k=>{
+      const i=k.indexOf(':')
+      if(i<0)return k
+      const id=normalizeSessionId(k.slice(i+1))
+      return id?k.slice(0,i+1)+id:k
+    }
 
-    function upsertSession(sessionId,title,statusCode){
-      if(!sessionId||typeof sessionId!=='string')return null
+    function upsertSession(rawId,title,statusCode){
+      const sessionId=normalizeSessionId(rawId)
+      if(!sessionId)return null
       const key=host.name+':'+sessionId
-      if(db.dismissed.includes(key))return null
-      const existing=nodes.find(x=>x.sessions.some(s=>s.id===sessionId&&s.host===host.name))
+      if(db.dismissed.some(k=>normDismissed(k)===key))return null
+      const existing=nodes.find(x=>x.sessions.some(s=>normalizeSessionId(s.id)===sessionId&&s.host===host.name))
       if(existing){
-        const s=existing.sessions.find(s=>s.id===sessionId&&s.host===host.name)
+        const s=existing.sessions.find(s=>normalizeSessionId(s.id)===sessionId&&s.host===host.name)
         const nextStatus=statusCode||s.statusCode||'linked'
         if(s.statusCode!==nextStatus){
           s.statusCode=nextStatus
@@ -215,9 +222,13 @@ async function mutate(cwd,q={}){
     }
 
     if(action==='collect'||action==='stop'){
+      const activeSession=normalizeSessionId(q.session)
       const list=Array.isArray(q.discovered)?q.discovered:[]
-      for(const item of list)if(item.id!==q.session)upsertSession(item.id,item.title,item.status||'completed')
-      if(q.session)n=upsertSession(q.session,q.title,action==='stop'?'completed':'active')
+      for(const item of list){
+        const itemId=normalizeSessionId(item?.id)
+        if(itemId&&itemId!==activeSession)upsertSession(itemId,item.title,item.status||'completed')
+      }
+      if(activeSession)n=upsertSession(activeSession,q.title,action==='stop'?'completed':'active')
       if(!changed&&!migrating&&safe(file)&&db.renderLanguage===language&&safe(md()))return {
         root:dir,current:branch,language,refreshInterval,nodes,selected:active?.id||'',
         readme:safe(md(active))?fs.readFileSync(md(active),'utf8'):'',
@@ -256,14 +267,16 @@ async function mutate(cwd,q={}){
     }
 
     if(action==='attach'){
-      if(!q.session?.trim()||nodes.some(x=>x.sessions.some(s=>s.id===q.session&&s.host===host.name)))fail('error.input')
-      db.dismissed=db.dismissed.filter(k=>k!==host.name+':'+q.session)
-      if(n&&n.kind!=='folder'){
-        n.sessions.push({host:host.name,id:q.session,title:q.title||n.name,statusCode:'linked',status:t('session.linked')})
+      const sessionId=normalizeSessionId(q.session)
+      if(!sessionId||nodes.some(x=>x.sessions.some(s=>normalizeSessionId(s.id)===sessionId&&s.host===host.name)))fail('error.input')
+      db.dismissed=db.dismissed.filter(k=>normDismissed(k)!==host.name+':'+sessionId)
+      if(n&&n.kind==='branch'&&!n.sessions.length){
+        n.sessions.push({host:host.name,id:sessionId,title:q.title?.trim()||n.name,statusCode:'linked',status:t('session.linked')})
       }else{
-        const displayName=q.title?.trim()||t('session.name')+' · '+q.session.slice(0,8)
-        n={id:randomUUID(),kind:'session',path:dir,parent:n?.kind==='folder'?n.id:'',name:displayName,description:'',created:now(),
-          sessions:[{host:host.name,id:q.session,title:displayName,statusCode:'linked',status:t('session.linked')}]}
+        const parentId=n?.kind==='folder'?n.id:(n?.parent||'')
+        const displayName=q.title?.trim()||t('session.name')+' · '+sessionId.slice(0,8)
+        n={id:randomUUID(),kind:'session',path:dir,parent:parentId,name:displayName,description:'',created:now(),
+          sessions:[{host:host.name,id:sessionId,title:displayName,statusCode:'linked',status:t('session.linked')}]}
         nodes.push(n)
       }
       changed=true
@@ -284,8 +297,10 @@ async function mutate(cwd,q={}){
       if(action==='delete'){
         if(children(n.id).length)fail('error.children')
         for(const s of n.sessions||[]){
-          const k=(s.host||host.name)+':'+s.id
-          if(s.id&&!db.dismissed.includes(k))db.dismissed.push(k)
+          const sid=normalizeSessionId(s.id)
+          if(!sid)continue
+          const k=(s.host||host.name)+':'+sid
+          if(!db.dismissed.some(x=>normDismissed(x)===k))db.dismissed.push(k)
         }
         nodes.splice(nodes.indexOf(n),1)
         n=find(n.parent)

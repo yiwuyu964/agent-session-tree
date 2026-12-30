@@ -7,12 +7,13 @@ import {panelAction,panelSchema,promptActions} from './panel.mjs'
 import {adapter,detectHost} from './adapters/index.mjs'
 import {t} from './locale.mjs'
 import {resolveWorkspace,rememberWorkspace} from './workspace.mjs'
+import {directory} from './mode.mjs'
 import {fields,operations,reply,error,execute} from './core.mjs'
 import {syncCodex} from './codex-history.mjs'
 export const html=fs.readFileSync(new URL('../../ui/app.html',import.meta.url),'utf8')
 const uri='ui://session-tree/app.html'
 export function makeServer(fixed){
-  const server=new McpServer({name:'agent-session-tree',version:'2.1.0'})
+  const server=new McpServer({name:'agent-session-tree',version:'2.1.1'})
   const host=()=>detectHost(server.server.getClientVersion()?.name)
   let revision=0,pending
   async function listRoots(){
@@ -40,7 +41,9 @@ export function makeServer(fixed){
         probeOnly:panel&&q.action==='capabilities',listRoots
       })
       if(q.action==='codexSync'){
-        const summary=await syncCodex(dir)
+        let sourceDir=dir
+        if(q.workspace){try{sourceDir=directory(q.workspace)}catch{}}
+        const summary=await syncCodex(sourceDir)
         return reply(t('ui.codexSynced',{count:summary.count}),{...summary,root:dir,success:true})
       }
       const result=await (panel?panelAction:execute)(q,dir,host())
