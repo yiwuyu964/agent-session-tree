@@ -281,37 +281,4 @@ export function apply(ctx) {
     () => ctx.webServer.register({ kind: 'prefix', path: API_PREFIX, handler }),
     'session-tree-panel: API routes'
   )
-
-  // Optional passive listeners for public DSH Host session lifecycle events (never mutate or block).
-  const observe = (isStop) => (payload) => {
-    const info = extractSessionEvent(payload)
-    if (!info) return
-    loadEngine()
-      .then(async (engine) => {
-        const sid = engine.normalizeSessionId(info.id)
-        if (!sid) return
-        const dir = engine.workspaceRoot(engine.local(info.cwd))
-        await engine.rememberWorkspace(dir, {}, undefined, { ifEmpty: isStop })
-        await engine.operate(dir, {
-          action: isStop ? 'stop' : 'collect',
-          host: HOST_NAME,
-          session: sid,
-          title: engine.shortTitle(info.title, 60)
-        })
-      })
-      .catch(() => {})
-  }
-
-  if (typeof ctx.on === 'function') {
-    for (const ev of ['session/created', 'session/started', 'session/updated', 'agent/pre-step']) {
-      try {
-        ctx.effect(() => ctx.on(ev, observe(false)), 'session-tree-panel: observe ' + ev)
-      } catch {}
-    }
-    for (const ev of ['session/ended', 'session/stopped', 'agent/post-step']) {
-      try {
-        ctx.effect(() => ctx.on(ev, observe(true)), 'session-tree-panel: observe ' + ev)
-      } catch {}
-    }
-  }
 }
