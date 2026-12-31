@@ -15,7 +15,7 @@ Use Node.js 18+ and npm. Run one command from the directory containing `plugin.j
 | Codex desktop / CLI | `node scripts/install.mjs --target codex --lang en-US --verify` | Review the four definitions in `/hooks`, then restart the client |
 | Antigravity | `node scripts/install.mjs --target antigravity --lang en-US --verify` | Restart the App and open Plugins or the side pane |
 | Claude Code / Desktop | `node scripts/install.mjs --target claude --workspace "/absolute/project" --lang en-US` | Check merged project and desktop settings |
-| DeepSeek Harness | `node scripts/install.mjs --target deepseek-harness --lang en-US` | Add the generated client entry to your profile |
+| DeepSeek Harness | `node scripts/install.mjs --target deepseek-harness --lang en-US` | See the [DSH guide](hosts/deepseek-harness/README.md) for the native sidebar panel & MCP setup |
 | Cursor / Windsurf | `node scripts/install.mjs --target generic --lang en-US` | Merge the matching MCP template |
 | ChatGPT | `node scripts/install.mjs --target chatgpt --lang en-US` | Configure a [secure connection](hosts/chatgpt/README.md) separately |
 

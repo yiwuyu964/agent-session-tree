@@ -13,6 +13,7 @@
         "SESSION_TREE_HOST": "deepseek-harness",
         "SESSION_TREE_CLIENT": "dsh",
         "SESSION_TREE_LANG": "{{LANG}}",
+        "SESSION_TREE_DATA": "{{DSH_DATA}}",
         "SESSION_TREE_WORKSPACE": "{{WORKSPACE}}"
       }
     }

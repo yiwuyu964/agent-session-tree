@@ -15,7 +15,7 @@
 | Codex 桌面端 / CLI | `node scripts/install.mjs --target codex --lang zh-CN --verify` | 在 Codex CLI 的 `/hooks` 审核四项定义，重启客户端 |
 | Antigravity | `node scripts/install.mjs --target antigravity --lang zh-CN --verify` | 重启 App，打开左侧插件或对话右侧「＋」 |
 | Claude Code / Desktop | `node scripts/install.mjs --target claude --workspace "D:/Projects/MyApp" --lang zh-CN` | 替换为可信项目路径，检查配置合并结果 |
-| DeepSeek Harness | `node scripts/install.mjs --target deepseek-harness --lang zh-CN` | 将生成的 MCP 条目加入所用 profile |
+| DeepSeek Harness | `node scripts/install.mjs --target deepseek-harness --lang zh-CN` | 见 [DSH 接入指南](hosts/deepseek-harness/README.md)（含原生右侧栏面板与 MCP 配置） |
 | Cursor / Windsurf | `node scripts/install.mjs --target generic --lang zh-CN` | 按[配置说明](docs/configuration.md)合并客户端模板 |
 | ChatGPT | `node scripts/install.mjs --target chatgpt --lang zh-CN` | 还需配置[安全连接](hosts/chatgpt/README.md) |
 

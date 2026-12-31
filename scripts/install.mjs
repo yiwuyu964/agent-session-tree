@@ -292,11 +292,24 @@ function install(){
     write(join(home,'.agents','skills','session-tree','SKILL.md'),read(join(src,'hosts/codex/SKILL.md')))
     return
   }
+  const dshData=join(dir,'dsh-data')
   const template=f=>{
     const raw=read(join(src,'hosts',f))
     if(f.endsWith('.md'))return raw
     const escape=p=>JSON.stringify(unix(p)).slice(1,-1)
-    return raw.replaceAll('{{ROOT}}',()=>escape(root)).replaceAll('{{LANG}}',lang).replaceAll('{{WORKSPACE}}',()=>workspace?escape(workspace):'{{WORKSPACE}}')
+    let out=raw
+      .replaceAll('{{ROOT}}',()=>escape(root))
+      .replaceAll('{{LANG}}',lang)
+      .replaceAll('{{DSH_DATA}}',()=>escape(dshData))
+      .replaceAll('{{WORKSPACE}}',()=>workspace?escape(workspace):'{{WORKSPACE}}')
+    if(f==='deepseek-harness/mcp.json'&&!workspace){
+      try{
+        const list=JSON.parse(out)
+        for(const item of list)if(item?.config?.env)delete item.config.env.SESSION_TREE_WORKSPACE
+        out=json(list)
+      }catch{}
+    }
+    return out
   }
   const templates=join(dir,'templates')
   const apply=(f,out,kind)=>workspace?merge(out,template(f),kind):write(join(templates,f),template(f))
@@ -310,7 +323,7 @@ function install(){
     apply('codex/config.toml',join(home,'.codex','config.toml'),'toml')
     apply('codex/AGENTS.md',join(workspace||templates,'AGENTS.md'),'guide')
   }
-  if(use('deepseek-harness'))for(const f of ['mcp.json','SYSTEM_PROMPT.md'])write(join(templates,'deepseek-harness',f),template('deepseek-harness/'+f))
+  if(use('deepseek-harness'))for(const f of ['mcp.json','SYSTEM_PROMPT.md','README.md'])write(join(templates,'deepseek-harness',f),template('deepseek-harness/'+f))
   if(use('generic')||use('chatgpt'))for(const f of ['mcp.json','cursor.json','windsurf.json'])write(join(templates,'generic',f),template('generic/'+f))
   if(use('chatgpt'))write(join(templates,'chatgpt','README.md'),template('chatgpt/README.md'))
 }
