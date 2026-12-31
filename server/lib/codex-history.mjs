@@ -78,10 +78,10 @@ export async function listChats(dir,call){
   return [...items.values()]
 }
 
-export async function syncCodex(dir){
+export async function syncCodex(dir,connect=withServer){
   const source=directory(dir)
   const workspace=workspaceRoot(source)
-  const discovered=await withServer(call=>listChats(source,call))
+  const discovered=await connect(call=>listChats(source,call))
   const {operate}=await import('./store.mjs')
   const result=await operate(workspace,{action:'collect',host:'codex',discovered})
   return {count:discovered.length,nodes:result.nodes.length}

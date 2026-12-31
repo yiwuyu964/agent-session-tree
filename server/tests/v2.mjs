@@ -3,7 +3,8 @@ import os from 'node:os'
 import path from 'node:path'
 import assert from 'node:assert/strict'
 import {fileURLToPath} from 'node:url'
-import {operate} from '../lib/store.mjs'
+import {operate as mutate,storeDir} from '../lib/store.mjs'
+const operate=(dir,q)=>mutate(dir,{...q,host:'generic'})
 import {local} from '../lib/security.mjs'
 import {operations} from '../lib/core.mjs'
 const root=fileURLToPath(new URL('../../',import.meta.url))
@@ -22,10 +23,21 @@ for(const file of ['ui/app.mjs','ui/source.html','server/lib/store.mjs','server/
   assert.doesNotMatch(src,/create-desktop\.mjs|remote\.mjs|enable_git|create_branch/)
 }
 const base=fs.mkdtempSync(path.join(os.tmpdir(),'ast-safe-'))
-const dir=path.join(base,'workspace'),outside=path.join(base,'outside'),home=path.join(dir,'.agent-session')
+const dir=path.join(base,'workspace'),outside=path.join(base,'outside'),baseHome=path.join(dir,'.agent-session'),home=storeDir(dir,'generic')
 try{
   fs.mkdirSync(dir);fs.mkdirSync(outside)
   for(const p of [dir+'/../outside','//server/share','\\\\server\\share','relative'])assert.throws(()=>local(p))
+  fs.symlinkSync(outside,baseHome,'junction')
+  await assert.rejects(operate(dir))
+  assert.deepEqual(fs.readdirSync(outside),[])
+  fs.unlinkSync(baseHome)
+  fs.mkdirSync(baseHome)
+  const group=path.join(baseHome,'hosts')
+  fs.symlinkSync(outside,group,'junction')
+  await assert.rejects(operate(dir))
+  assert.deepEqual(fs.readdirSync(outside),[])
+  fs.unlinkSync(group)
+  fs.mkdirSync(group)
   fs.symlinkSync(outside,home,'junction')
   await assert.rejects(operate(dir))
   assert.deepEqual(fs.readdirSync(outside),[])

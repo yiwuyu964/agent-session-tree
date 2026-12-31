@@ -15,7 +15,8 @@ export async function execute(raw,workspace,host){
   const parsed=schema.safeParse(raw)
   if(!parsed.success)return error(Error(t('error.input')))
   const q=parsed.data
-  q.host??=host
+  // The connection owns the namespace. Legacy forms may still send a host.
+  q.host=host
   if(q.action==='capabilities'){
     const caps={...adapter(q.host).getCapabilities(),nodeKinds:['folder','session']}
     return reply('## '+t('tool.capabilities')+'\n\n'+JSON.stringify(caps),{...caps,workspace,success:true})

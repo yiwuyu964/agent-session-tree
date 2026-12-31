@@ -3,14 +3,15 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import {randomUUID} from 'node:crypto'
-import {operate} from '../lib/store.mjs'
+import {operate,storeDir} from '../lib/store.mjs'
 import {normalizeSessionId} from '../lib/security.mjs'
 
 const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'st-identity-'))
 const ws=path.join(tmp,'身份测试')
 fs.mkdirSync(ws,{recursive:true})
 const run=(action,extra={})=>operate(ws,{action,host:'codex',...extra})
-const readTree=()=>JSON.parse(fs.readFileSync(path.join(ws,'.agent-session','tree.json'),'utf8'))
+const home=storeDir(ws,'codex')
+const readTree=()=>JSON.parse(fs.readFileSync(path.join(home,'tree.json'),'utf8'))
 
 try{
   // --- Unit checks for normalizeSessionId ---
@@ -29,7 +30,7 @@ try{
 
   // --- BUG 1: attach must NOT turn existing session node into a folder ---
   const s1=(await run('attach',{session:'sess-A',title:'会话 A'})).selected
-  const mdA=path.join(ws,'.agent-session',s1.slice(0,13),'README.md')
+  const mdA=path.join(home,s1.slice(0,13),'README.md')
   fs.appendFileSync(mdA,'\n手工备注 A 必须保留\n')
 
   // Attach sess-B while sess-A is selected -> sibling session at root, sess-A untouched
@@ -85,17 +86,22 @@ try{
   // Same ID on a DIFFERENT host is allowed independently
   const agNode=(await operate(ws,{action:'attach',host:'antigravity',session:' demo ',title:'AG Demo'})).selected
   assert.notEqual(agNode,d2)
-  assert.equal(readTree().nodes.filter(n=>n.sessions.some(s=>s.id==='demo')).length,2)
+  const agTree=JSON.parse(fs.readFileSync(path.join(storeDir(ws,'antigravity'),'tree.json'),'utf8'))
+  for(const [host,tree] of [['antigravity',agTree],['codex',readTree()]]){
+    const matches=tree.nodes.flatMap(n=>n.sessions).filter(s=>s.id==='demo')
+    assert.equal(matches.length,1)
+    assert.equal(matches[0].host,host)
+  }
 
   // Legacy multi-session node loaded from disk STILL unpacks cleanly into folder + child sessions
   const legacyId=randomUUID()
-  const treeFile=path.join(ws,'.agent-session','tree.json')
+  const treeFile=path.join(home,'tree.json')
   const rawDb=readTree()
   rawDb.nodes.push({
     id:legacyId,kind:'branch',parent:'',name:'legacy-main',branch:'main',description:'legacy desc',created:new Date().toISOString(),
     sessions:[
-      {id:'leg-1',host:'antigravity',title:'旧会话 1',statusCode:'completed'},
-      {id:'leg-2',host:'antigravity',title:'旧会话 2',statusCode:'completed'}
+      {id:'leg-1',host:'codex',title:'旧会话 1',statusCode:'completed'},
+      {id:'leg-2',host:'codex',title:'旧会话 2',statusCode:'completed'}
     ]
   })
   fs.writeFileSync(treeFile,JSON.stringify(rawDb,null,2))

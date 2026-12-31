@@ -35,12 +35,28 @@ Antigravity MCP 通过 `${PLUGIN_DATA}` 指定持久数据目录。桌面与 CLI
 
 ## 数据落点
 
+同一工作区按运行宿主分开存储。下表路径均相对于工作区根目录。已验证的 Git 工作树沿用主工作区根，再按宿主分开。
+
+| 运行宿主 | 分类目录 |
+| --- | --- |
+| Antigravity | `.agent-session/`（保留原位置） |
+| DeepSeek Harness | `.agent-session/hosts/deepseek-harness/` |
+| Codex | `.agent-session/hosts/codex/` |
+| Claude | `.agent-session/hosts/claude/` |
+| Generic | `.agent-session/hosts/generic/` |
+
+每个分类目录有自己的索引、配置、分级说明、临时锁 `.lock` 和按需创建的备份目录 `backups/`。顶层 `.agent-session/.gitignore` 使用 `*` 覆盖整个目录，包括 hosts 子树。忽略规则不会取消已跟踪文件的跟踪状态。
+
+平台由服务配置或客户端识别决定。手动关联只需当前平台的会话 ID；旧客户端传入的其他平台名不会切换存储位置。相同 ID 可在不同平台独立归类、移除和恢复。
+
+**升级提示**：不扫描、复制或搬迁旧共享树。未标明宿主的旧根目录记录按 Antigravity 处理。明确标为其他平台的旧会话仍保存在原索引和原目录中，Antigravity 列表和搜索会隐藏这些会话。其他平台首次打开可能是空树，可使用该平台的同步或手动关联。旧手工备注原地保留，不随历史同步复制。不要删除旧索引。
+
 | 文件 | 保存什么 |
 | --- | --- |
-| `<工作区>/.agent-session/tree.json` | 节点、父子关系、关联 ID、会话状态和 dismissed 忽略名单 |
-| `<工作区>/.agent-session/config.json` | 语言与 refreshInterval。没有修改偏好前可不存在 |
-| `<工作区>/.agent-session/README.md` | 项目概览及手工备注 |
-| `<工作区>/.agent-session/<短 ID>/README.md` | 各级节点说明。文件夹嵌套会形成多级路径 |
+| `<分类目录>/tree.json` | 节点、父子关系、关联 ID、会话状态和 dismissed 忽略名单 |
+| `<分类目录>/config.json` | 本平台在此工作区的语言与 refreshInterval |
+| `<分类目录>/README.md` | 本平台的工作区概览及手工备注 |
+| `<分类目录>/<短 ID>/README.md` | 各级节点说明。文件夹嵌套会形成多级路径 |
 | `<插件数据目录>/workspace.json` | 活跃目录、更新时间、最多 12 个最近目录 |
 | `<插件数据目录>/prompts.json` | 同一数据目录共享的自定义提示词 |
 | `<插件数据目录>/prompts.json.bak` | 修改前的上一份提示词 |

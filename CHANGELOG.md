@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 未发布 · 按 AI 平台隔离分类树
+
+- Antigravity 保留 `.agent-session/`，其余平台使用 `.agent-session/hosts/<host>/`。各自维护索引、语言、刷新间隔、备注、锁、备份和忽略名单。共用顶层 Git 忽略规则。
+- MCP、面板搜索、手动关联、历史同步和 Codex 跳转均使用当前运行宿主。旧共享树中的外平台会话原地保留并隐藏，不自动迁移。
+- 新增五宿主隔离测试，覆盖同 ID、并发锁、跨宿主参数、跳转、备注和旧数据兼容。[存储目录说明](docs/configuration.md)
+
 ## 2.1.1 · BUG 修复与深度回归
 
 - **修复后台 Stop / PreToolUse 抢占活跃工作区（P1）**：`rememberWorkspace` 新增 `ifEmpty` 选项，后台 `Stop` 与 Antigravity `PreToolUse` 在已有其他活跃工作区时不再覆盖 `workspace.json` 顶部 `root`，同时继续更新所属项目的 `tree.json` 与 `README.md`。

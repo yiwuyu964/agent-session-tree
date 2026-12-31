@@ -26,7 +26,7 @@ function renderIntervalOptions(){
   }
   sel.value=String(refreshSeconds)
 }
-const key=p=>'agent-session-tree:'+p
+const key=p=>'agent-session-tree:'+defaultHost+':'+p
 function pref(p){try{const v=localStorage.getItem(key(p));return ['en-US','zh-CN'].includes(v)?v:undefined}catch{}}
 function remember(p,l){try{localStorage.setItem(key(p),l)}catch{}}
 
@@ -44,7 +44,6 @@ function translate(l){
 }
 function message(s,error=false){$('message').className=error?'error':'';$('message').textContent=s}
 translate(resolveLanguage(navigator.language))
-for(const h of ['antigravity','claude','codex','deepseek-harness','generic'])$('host').add(new Option(h,h))
 
 async function openConversation(nodeId,s){
   if(!s)return
@@ -70,7 +69,7 @@ async function call(action,args={},automatic=false){
   document.querySelectorAll('button').forEach(b=>b.disabled=true)
   const timer=setTimeout(()=>message(t('ui.pending')),450)
   try{
-    const r=await send({workspace,action,pinned,browser:navigator.language,preference:pendingLanguage||(workspace?pref(workspace):undefined),host:$('host').value,...args})
+    const r=await send({workspace,action,pinned,browser:navigator.language,preference:pendingLanguage||(workspace?pref(workspace):undefined),...args})
     if(r.isError||!r.structuredContent)throw Error(r.content?.[0]?.text||t('error.request'))
     if(data?.root!==r.structuredContent.root){
       collapsed.clear()
@@ -212,12 +211,13 @@ function formLabels(){
 
 function open(type){
   mode=type
-  $('form').reset();$('host').value=defaultHost
+  $('form').reset()
+  $('host').hidden=mode!=='attach'
   const visible={
     folder:['name','description'],
     move:['parentSelect'],
     edit:['name','description'],
-    attach:['sessionId','sessionTitle','host'],
+    attach:['sessionId','sessionTitle'],
     delete:[]
   }[mode]
   for(const el of $('form').querySelectorAll('input,textarea,select')){
@@ -500,7 +500,7 @@ connect((v,callServer,web,openLinkFn)=>{
   hostOpenLink=openLinkFn||null
   send=callServer
   $('path').readOnly=web
-  $('host').value=defaultHost=v.host||'generic'
+  $('host').textContent=defaultHost=v.host||'generic'
   translate(resolveLanguage(v.language,navigator.language))
   $('path').value=v.workspace||''
   if(v.workspace)call(follow&&v.explicit?'list':'refresh',{},follow&&!v.explicit)

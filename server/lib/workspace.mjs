@@ -14,6 +14,7 @@ export function dataDir(event={},env=process.env){
   // Only use the transcript to distinguish the two known host profiles.
   const cli=/[\\/]antigravity-cli[\\/]/i.test(event.transcriptPath||event.artifactDirectoryPath||'')
   if(env.SESSION_TREE_HOST==='codex')return env.SESSION_TREE_DATA||path.join(os.homedir(),'.agent-session-tree','codex-data')
+  if(env.SESSION_TREE_HOST==='deepseek-harness')return env.SESSION_TREE_DATA||path.join(os.homedir(),'.agent-session-tree','dsh-data')
   return env.SESSION_TREE_DATA||env.PLUGIN_DATA||
     path.join(os.homedir(),'.gemini',cli?'antigravity-cli':'antigravity','plugin_data','agent-session-tree')
 }
@@ -94,10 +95,11 @@ export async function resolveWorkspace(server,host,fixed,requested,{manual=false
     }
   }
   const codex=host==='codex'&&process.env.SESSION_TREE_HOST==='codex'&&process.env.SESSION_TREE_CLIENT!=='chatgpt'
-  const dynamic=(host==='antigravity'||codex)&&!allowed.length
+  const dsh=host==='deepseek-harness'
+  const dynamic=(host==='antigravity'||codex||dsh)&&!allowed.length
   const scope=allowed.length===1?allowed[0]:undefined
   let cachedList=[]
-  if((host==='antigravity'||codex)&&!pin){
+  if((host==='antigravity'||codex||dsh)&&!pin){
     try{cachedList=read(cachePath(),null,probeOnly&&!requested,scope)}catch{cachedList=[]}
   }
   if(dynamic)allowed=cachedList
@@ -109,7 +111,7 @@ export async function resolveWorkspace(server,host,fixed,requested,{manual=false
       if(!recent.some(x=>same(x,candidate)))recent.push(candidate)
     }catch{}
   }
-  if(host==='antigravity'&&!pin&&manual&&requested)return {dir:root(local(requested)),remember:true,scope,recent}
+  if((host==='antigravity'||dsh)&&!pin&&manual&&requested)return {dir:root(local(requested)),remember:true,scope,recent}
   if(cached&&!requested)return {dir:allowed[0],remember:false,recent}
   if(!allowed.length)allowed=[local(process.cwd())]
   let picked=requested
@@ -120,14 +122,14 @@ export async function resolveWorkspace(server,host,fixed,requested,{manual=false
       picked=allowed.find(p=>{try{return same(root(p),active)}catch{return false}})
       if(!picked&&codex)fail('ui.path')
       picked||=active
-    }else if(host==='antigravity'){
+    }else if(host==='antigravity'||dsh){
       picked=allowed[0]
     }else{
       fail('ui.path')
     }
   }
   const dir=root(local(picked))
-  const trusted=host==='antigravity'&&!pin?[...allowed,...cachedList]:allowed
+  const trusted=(host==='antigravity'||dsh)&&!pin?[...allowed,...cachedList]:allowed
   // A cached directory must still resolve to itself, never to a new parent.
   if(requested&&!trusted.some(p=>{
     if(!same(p,dir)&&cached)return false

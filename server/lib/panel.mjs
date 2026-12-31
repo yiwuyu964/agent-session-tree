@@ -39,7 +39,7 @@ export async function panelAction(raw,dir,host,clipboard=writeClipboard){
   const q=parsed.data
   try{
     if(q.action==='search'){
-      const {matches}=await operate(dir,{action:'search',query:q.query||''})
+      const {matches}=await operate(dir,{action:'search',host,query:q.query||''})
       return reply(String(matches.length),{matches,success:true})
     }
     if(q.action==='copy'){

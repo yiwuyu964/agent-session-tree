@@ -34,6 +34,8 @@ try{
   hook('SessionStart',a,id)
   hook('UserPromptSubmit',a,id,{prompt:'中文测试'})
   const item=(await call({action:'list'})).nodes[0]
+  assert.ok(fs.existsSync(path.join(a,'.agent-session','hosts','codex','tree.json')))
+  assert.ok(!fs.existsSync(path.join(a,'.agent-session','tree.json')))
   assert.equal(item.name,'中文测试')
   assert.equal((await post({action:'list',workspace:b})).status,403)
   hook('PreToolUse',b,idB,{tool_input:{cwd:a}})

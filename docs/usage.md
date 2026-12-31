@@ -4,7 +4,7 @@
 
 ## Open and populate a workspace
 
-Open a trusted local directory. Ask the agent to show the session tree and verify its workspace path. The tree contains metadata and notes about existing chats. Classifying or unlinking a node does not move, rename or delete a host conversation.
+Open a trusted local directory. Each host has an independent tree. Antigravity keeps the original `.agent-session/` location. Other clients use `.agent-session/hosts/<host>/`. Existing records are not migrated. Sync or link existing chats in the relevant client to populate a new tree. Classifying or unlinking a node does not move, rename or delete a host conversation.
 
 - **Codex**: Review the four command hooks in the CLI with `/hooks`. Restart, ask for the right panel, then select **Sync history** or request `session_tree_sync_codex`. It lists non-archived local chats with the matching working directory. A separate checkout or nested directory may need a separate sync. See the [Codex guide](../hosts/codex/README.md).
 - **Antigravity**: Open Plugins or the side pane. Ask the agent to run `scripts/sync-sessions.mjs --workspace <absolute-path>` with Node in the terminal for that same project. Do not share the credentials from the environment.

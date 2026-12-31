@@ -8,7 +8,13 @@ import {safe,local,normalizeSessionId} from './security.mjs'
 import {t,locale,choose,legacy,fail} from './locale.mjs'
 import {languages} from '../../shared/i18n/index.mjs'
 import {markdown} from './markdown.mjs'
-import {adapter} from './adapters/index.mjs'
+import {detectHost,hosts} from './adapters/index.mjs'
+
+export function storeDir(workspaceDir,hostName){
+  if(!hosts.includes(hostName))fail('error.input')
+  const base=path.join(local(workspaceDir,false),'.agent-session')
+  return hostName==='antigravity'?base:path.join(base,'hosts',hostName)
+}
 
 function mkdir(p){if(!safe(p))fs.mkdirSync(p,{recursive:true});return p}
 function write(file,data){
@@ -21,13 +27,48 @@ function write(file,data){
 }
 const now=()=>new Date().toISOString()
 
+// Only this two-byte file is shared. Competing first opens must not rename
+// over a file another host still has open on Windows.
+async function ensureIgnore(baseHome){
+  const file=path.join(baseHome,'.gitignore')
+  let backedUp=false
+  for(let i=0;;i++){
+    try{
+      const stat=safe(file)
+      if(!stat){
+        fs.writeFileSync(file,'*\n',{flag:'wx'})
+        return
+      }
+      if(!stat.isFile()||stat.nlink!==1)fail('error.path')
+      if(!stat.size&&i<3){await sleep(15);continue}
+      const text=fs.readFileSync(file,'utf8')
+      if(text==='*\n')return
+      if(!backedUp&&text!=='*\r\n'){
+        fs.copyFileSync(file,file+'.bak-'+randomUUID(),fs.constants.COPYFILE_EXCL)
+        backedUp=true
+      }
+      write(file,'*\n')
+      return
+    }catch(e){
+      if(i>=12||!['EEXIST','EPERM','EACCES','EBUSY','ENOENT'].includes(e.code))throw e
+      await sleep(15)
+    }
+  }
+}
+
 export function operate(cwd,q={}){
   return locale.run(choose(null,q.browser),()=>mutate(local(cwd),q))
 }
 
 async function mutate(cwd,q={}){
-  const dir=root(cwd), home=mkdir(path.join(dir,'.agent-session'))
-  const ignore=path.join(home,'.gitignore')
+  const dir=root(cwd)
+  const hostName=q.host===undefined?detectHost():q.host
+  const target=storeDir(dir,hostName)
+  const baseHome=mkdir(path.join(dir,'.agent-session'))
+  await ensureIgnore(baseHome)
+  // Check both path components before entering a host namespace.
+  if(hostName!=='antigravity')mkdir(path.join(baseHome,'hosts'))
+  const home=mkdir(target)
   const lock=path.join(home,'.lock')
   for(let i=0;;i++){
     try{fs.mkdirSync(lock);break}catch(e){
@@ -37,12 +78,11 @@ async function mutate(cwd,q={}){
   }
   let moved
   try{
-    if(!safe(ignore))write(ignore,'*\n')
     const cfg=path.join(home,'config.json')
     const config=safe(cfg)?JSON.parse(fs.readFileSync(cfg,'utf8')):{}
     if(!config||typeof config!=='object'||Array.isArray(config))fail('error.index')
     const allowedIntervals=[0,5,10,30,60]
-    let configChanged=false
+    let configChanged=!safe(cfg)
     if(q.action==='language'){
       if(!languages.includes(q.language))fail('error.input')
       config.language=q.language
@@ -59,19 +99,22 @@ async function mutate(cwd,q={}){
     const language=choose(config.language,q.browser)
     locale.enterWith(language)
 
-    const host=adapter(q.host)
     const file=path.join(home,'tree.json')
     const db=safe(file)?JSON.parse(fs.readFileSync(file,'utf8')):{version:2,nodes:[]}
-    const nodes=db?.nodes
+    let nodes=db?.nodes
     if(!Array.isArray(nodes)||![1,2].includes(db.version??1))fail('error.index')
     db.dismissed??=[]
     if(!Array.isArray(db.dismissed)||db.dismissed.some(x=>typeof x!=='string'))fail('error.index')
     const migrating=db.version!==2
 
     const ids=new Set()
+    const legacyRows=new Map()
     for(const x of nodes){
       if(!x||typeof x.id!=='string'||!/^[a-f0-9-]{36}$/.test(x.id)||ids.has(x.id.slice(0,13)))fail('error.index')
       ids.add(x.id.slice(0,13))
+      if(Array.isArray(x.sessions)&&x.sessions.some(s=>s?.host&&s.host!==hostName)){
+        legacyRows.set(x.id,{...x,sessions:x.sessions.map(s=>({...s}))})
+      }
       x.kind??=x.branch?'branch':'folder'
       if(!['branch','folder','session'].includes(x.kind))fail('error.index')
       x.parent??=''
@@ -80,7 +123,7 @@ async function mutate(cwd,q={}){
       if(!Array.isArray(x.sessions))fail('error.index')
       for(const s of x.sessions){
         if(!s||typeof (s.id??s.conversationId)!=='string')fail('error.index')
-        s.host??='antigravity'
+        s.host??=hostName
         s.id??=s.conversationId
         const key=legacy(s.status,['session.active','session.completed','session.created','session.linked'])
         if(key)s.statusCode??=key.slice(8)
@@ -92,7 +135,7 @@ async function mutate(cwd,q={}){
 
     const find=id=>nodes.find(x=>x.id===id)
     const children=id=>nodes.filter(x=>x.parent===id)
-    const save=()=>write(file,JSON.stringify(db,null,2)+'\n')
+    const save=()=>write(file,JSON.stringify({...db,nodes:persisted()},null,2)+'\n')
     const folder=(n,create=true)=>{
       const parts=[]
       while(n){
@@ -107,9 +150,7 @@ async function mutate(cwd,q={}){
       if(x.parent&&!find(x.parent))fail('error.index')
       folder(x,false)
     }
-    for(const x of nodes){
-      safe(md(x))
-    }
+    for(const x of nodes)safe(md(x))
     if(db.version!==2){
       const backup=mkdir(path.join(mkdir(path.join(home,'backups')),randomUUID()))
       for(const src of [file,md(),...nodes.map(md)]){
@@ -121,6 +162,41 @@ async function mutate(cwd,q={}){
       db.version=2
     }
 
+    // A v2.1.1 shared index can contain other hosts. Keep their original
+    // records on disk, but never expose them through list, search or docs.
+    const original=nodes
+    const hidden=new Set(),foreign=new Map()
+    for(const x of original){
+      const other=x.sessions.filter(s=>s.host!==hostName)
+      if(!other.length)continue
+      foreign.set(x.id,other)
+      if(other.length===x.sessions.length&&x.kind!=='folder')hidden.add(x.id)
+    }
+    if(hidden.size){
+      for(const x of original){
+        for(let p=find(x.parent);p;p=find(p.parent)){
+          if(hidden.has(p.id)){hidden.add(x.id);break}
+        }
+      }
+    }
+    nodes=original.filter(x=>!hidden.has(x.id)).map(x=>foreign.has(x.id)
+      ?{...x,sessions:x.sessions.filter(s=>s.host===hostName)}:x)
+    function persisted(){
+      if(!foreign.size)return nodes
+      const visible=new Map(nodes.map(n=>[n.id,n]))
+      const result=[]
+      for(const old of original){
+        const node=visible.get(old.id)
+        visible.delete(old.id)
+        const raw=legacyRows.get(old.id)||old
+        if(hidden.has(old.id)){result.push(raw);continue}
+        const other=legacyRows.get(old.id)?.sessions.filter(s=>s.host&&s.host!==hostName)
+        if(!node){if(other)result.push({...old,sessions:other});continue}
+        result.push(other?{...node,sessions:[...node.sessions,...other]}:node)
+      }
+      return [...result,...visible.values()]
+    }
+    const needsProjection=foreign.size>0&&db.isolatedHost!==hostName
     let unpacked=false
     for(const x of [...nodes]){
       if(x.sessions.length>1){
@@ -177,11 +253,11 @@ async function mutate(cwd,q={}){
     function upsertSession(rawId,title,statusCode){
       const sessionId=normalizeSessionId(rawId)
       if(!sessionId)return null
-      const key=host.name+':'+sessionId
+      const key=hostName+':'+sessionId
       if(db.dismissed.some(k=>normDismissed(k)===key))return null
-      const existing=nodes.find(x=>x.sessions.some(s=>normalizeSessionId(s.id)===sessionId&&s.host===host.name))
+      const existing=nodes.find(x=>x.sessions.some(s=>normalizeSessionId(s.id)===sessionId&&s.host===hostName))
       if(existing){
-        const s=existing.sessions.find(s=>normalizeSessionId(s.id)===sessionId&&s.host===host.name)
+        const s=existing.sessions.find(s=>normalizeSessionId(s.id)===sessionId&&s.host===hostName)
         const nextStatus=statusCode||s.statusCode||'linked'
         if(s.statusCode!==nextStatus){
           s.statusCode=nextStatus
@@ -210,7 +286,7 @@ async function mutate(cwd,q={}){
         created:now(),
         sessions:[{
           id:sessionId,
-          host:host.name,
+          host:hostName,
           title:displayName,
           statusCode:statusCode||'active',
           status:t('session.'+(statusCode||'active'))
@@ -229,7 +305,7 @@ async function mutate(cwd,q={}){
         if(itemId&&itemId!==activeSession)upsertSession(itemId,item.title,item.status||'completed')
       }
       if(activeSession)n=upsertSession(activeSession,q.title,action==='stop'?'completed':'active')
-      if(!changed&&!migrating&&safe(file)&&db.renderLanguage===language&&safe(md()))return {
+      if(!changed&&!needsProjection&&!migrating&&safe(file)&&db.renderLanguage===language&&safe(md()))return {
         root:dir,current:branch,language,refreshInterval,nodes,selected:active?.id||'',
         readme:safe(md(active))?fs.readFileSync(md(active),'utf8'):'',
         doc:path.relative(dir,md(active))
@@ -268,15 +344,15 @@ async function mutate(cwd,q={}){
 
     if(action==='attach'){
       const sessionId=normalizeSessionId(q.session)
-      if(!sessionId||nodes.some(x=>x.sessions.some(s=>normalizeSessionId(s.id)===sessionId&&s.host===host.name)))fail('error.input')
-      db.dismissed=db.dismissed.filter(k=>normDismissed(k)!==host.name+':'+sessionId)
+      if(!sessionId||nodes.some(x=>x.sessions.some(s=>normalizeSessionId(s.id)===sessionId&&s.host===hostName)))fail('error.input')
+      db.dismissed=db.dismissed.filter(k=>normDismissed(k)!==hostName+':'+sessionId)
       if(n&&n.kind==='branch'&&!n.sessions.length){
-        n.sessions.push({host:host.name,id:sessionId,title:q.title?.trim()||n.name,statusCode:'linked',status:t('session.linked')})
+        n.sessions.push({host:hostName,id:sessionId,title:q.title?.trim()||n.name,statusCode:'linked',status:t('session.linked')})
       }else{
         const parentId=n?.kind==='folder'?n.id:(n?.parent||'')
         const displayName=q.title?.trim()||t('session.name')+' · '+sessionId.slice(0,8)
         n={id:randomUUID(),kind:'session',path:dir,parent:parentId,name:displayName,description:'',created:now(),
-          sessions:[{host:host.name,id:sessionId,title:displayName,statusCode:'linked',status:t('session.linked')}]}
+          sessions:[{host:hostName,id:sessionId,title:displayName,statusCode:'linked',status:t('session.linked')}]}
         nodes.push(n)
       }
       changed=true
@@ -295,11 +371,11 @@ async function mutate(cwd,q={}){
       }
       if(action==='archive'){n.archived=q.archived??!n.archived;changed=true}
       if(action==='delete'){
-        if(children(n.id).length)fail('error.children')
+        if(children(n.id).length||original.some(x=>hidden.has(x.id)&&x.parent===n.id))fail('error.children')
         for(const s of n.sessions||[]){
           const sid=normalizeSessionId(s.id)
           if(!sid)continue
-          const k=(s.host||host.name)+':'+sid
+          const k=(s.host||hostName)+':'+sid
           if(!db.dismissed.some(x=>normDismissed(x)===k))db.dismissed.push(k)
         }
         nodes.splice(nodes.indexOf(n),1)
@@ -315,7 +391,7 @@ async function mutate(cwd,q={}){
 
     const affected=new Set()
     for(let p=n;p;p=find(p.parent))affected.add(p)
-    const rerender=db.renderLanguage!==language||!safe(md())
+    const rerender=needsProjection||db.renderLanguage!==language||!safe(md())
     const all=['refresh','language','move'].includes(action)||rerender||migrating||unpacked||!!q.discovered?.length
     const targets=all?nodes:[...affected]
     const tree=(id,depth=0)=>children(id).map(c=>{
@@ -333,6 +409,7 @@ async function mutate(cwd,q={}){
         write(p,markdown(null,dir,tree('').trimEnd(),safe(p)?fs.readFileSync(p,'utf8'):''))
       }
       db.renderLanguage=language
+      if(needsProjection)db.isolatedHost=hostName
     }
     if(all||changed||action==='select'||!safe(file))save()
     moved=null

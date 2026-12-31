@@ -24,6 +24,7 @@ async function openThread(url){
 globalThis.crypto??=webcrypto
 export async function listen(dir,port=0,open=null,clipboard,follow=false){
   const initial=root(local(dir)),token=randomBytes(32).toString('hex')
+  const platform=open?'codex':detectHost()
   const tracking=!!(follow&&open&&process.env.SESSION_TREE_HOST==='codex'&&!process.env.SESSION_TREE_WORKSPACE)
   if(tracking)await rememberWorkspace(initial)
   const server=http.createServer(async(req,res)=>{
@@ -41,7 +42,7 @@ export async function listen(dir,port=0,open=null,clipboard,follow=false){
     try{
       if(req.url==='/mcp'){
         const transport=new StreamableHTTPServerTransport({sessionIdGenerator:undefined,enableJsonResponse:true})
-        const instance=makeServer(initial)
+        const instance=makeServer(initial,platform)
         res.on('close',()=>instance.close())
         await instance.connect(transport)
         return await transport.handleRequest(req,res)
@@ -56,7 +57,7 @@ export async function listen(dir,port=0,open=null,clipboard,follow=false){
       if(!recent.includes(workspace)||root(workspace)!==workspace||(q.repository&&q.repository!==workspace))return reject()
       if(q.action==='openCodexThread'){
         if(!open||!threadUrl({host:'codex',id:q.session}))return reject()
-        const data=await operate(workspace,{action:'list'})
+        const data=await operate(workspace,{action:'list',host:'codex'})
         const s=data.nodes.find(x=>x.id===q.id)?.sessions.find(x=>x.id===q.session&&x.host==='codex')
         const link=threadUrl(s)
         if(!link)return reject()
@@ -65,7 +66,7 @@ export async function listen(dir,port=0,open=null,clipboard,follow=false){
         return res.end(JSON.stringify({structuredContent:{success:true}}))
       }
       const synced=open&&q.action==='syncCodex'?await syncCodex(workspace):null
-      const result=await panelAction(synced?{action:'list'}:q,workspace,detectHost(),clipboard)
+      const result=await panelAction(synced?{action:'list'}:q,workspace,platform,clipboard)
       if(!result.isError){
         if(tracking&&q.action==='refresh'&&q.workspace&&!q.pinned)await rememberWorkspace(workspace)
         Object.assign(result.structuredContent,{codexPanel:!!open,tracking,recent,synced})

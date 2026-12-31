@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import {listChats} from '../lib/codex-history.mjs'
-import {operate} from '../lib/store.mjs'
+import {operate,storeDir} from '../lib/store.mjs'
 import {worktreePaths} from '../lib/mode.mjs'
 
 const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'st-codex-wt-'))
@@ -99,6 +99,8 @@ try{
   assert.equal(synced.nodes.find(n=>n.id===existing).name,'手工标题')
   assert.ok(!synced.nodes.some(n=>n.sessions.some(s=>s.id===makeUuid(7))))
   assert.equal(synced.nodes.filter(n=>n.kind==='session').length,6)
+  assert.ok(fs.existsSync(path.join(storeDir(mainRepo,'codex'),'tree.json')))
+  assert.ok(!fs.existsSync(path.join(storeDir(mainRepo,'antigravity'),'tree.json')))
 
   // Non-Git plain directory still works cleanly
   const plainChats=await listChats(plainDir,mockCall)

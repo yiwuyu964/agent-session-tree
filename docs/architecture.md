@@ -24,4 +24,4 @@ Antigravity 优先采用项目 workspacePaths。多 roots 时结合最近工作�
 
 ## English summary
 
-Host hooks and explicit metadata readers feed one workspace store. The store preserves user classification and manual notes. MCP Apps and authenticated loopback HTTP share panel actions. Codex uses a separate runtime and workspace cache. No write operations against host conversations or Git are part of the organizer.
+Each workspace has a separate store for each host. Antigravity keeps the original index, and the other hosts use independent subdirectories, locks and backups. MCP Apps and authenticated loopback HTTP share panel actions, but the server selects the host, not the form. See [storage paths](configuration.md). No write operations against host conversations or Git are part of the organizer.

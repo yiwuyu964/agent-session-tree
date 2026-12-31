@@ -12,9 +12,10 @@ import {fields,operations,reply,error,execute} from './core.mjs'
 import {syncCodex} from './codex-history.mjs'
 export const html=fs.readFileSync(new URL('../../ui/app.html',import.meta.url),'utf8')
 const uri='ui://session-tree/app.html'
-export function makeServer(fixed){
+export function makeServer(fixed,fixedHost){
   const server=new McpServer({name:'agent-session-tree',version:'2.1.1'})
-  const host=()=>detectHost(server.server.getClientVersion()?.name)
+  let connectionHost=fixedHost
+  const host=()=>connectionHost??=detectHost(server.server.getClientVersion()?.name)
   let revision=0,pending
   async function listRoots(){
     for(;;){
@@ -34,6 +35,7 @@ export function makeServer(fixed){
   })
   async function handle(q,panel=false){
     try{
+      q={...q,host:host()}
       if(panel&&['copy',...promptActions].includes(q.action))return panelAction(q,'',host())
       if(q.action==='capabilities'&&!['antigravity','codex'].includes(host()))return execute(q,fixed||process.env.SESSION_TREE_WORKSPACE,host())
       const {dir,remember,scope,recent}=await resolveWorkspace(server,host(),fixed,q.workspace,{

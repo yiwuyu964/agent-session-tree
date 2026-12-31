@@ -12,7 +12,8 @@ export class HostAdapter{
     const result=e.tool_response||e.result
     const exit=e.exitCode??e.exit_code??result?.exit_code??env.SESSION_TREE_EXIT_CODE
     return {action,cwd:a.Cwd||e.cwd||e.workspacePaths?.[0]||env.SESSION_TREE_CWD||env.SESSION_TREE_WORKSPACE,
-      session:e.conversationId||e.session_id||e.sessionId||env.SESSION_TREE_SESSION_ID||env.ANTIGRAVITY_CONVERSATION_ID,
+      session:e.conversationId||e.session_id||e.sessionId||env.SESSION_TREE_SESSION_ID||
+        (this.name==='antigravity'?env.ANTIGRAVITY_CONVERSATION_ID:undefined),
       command:a.CommandLine||a.command||e.command||env.SESSION_TREE_COMMAND,
       success:this.tools.includes(tool)&&!e.error&&!result?.is_error&&!result?.interrupted&&e.success!==false&&(!exit||Number(exit)===0)&&!/exit code[: ]+[1-9]/i.test(result||'')}
   }
