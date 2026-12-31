@@ -8,7 +8,12 @@ Organize existing AI conversations in nested folders per workspace. Search index
 
 ## Install
 
-Use Node.js 18+ and npm. Run one command from the directory containing `plugin.json`. Preview with `--dry-run`. For an existing installation, see [upgrading](docs/migration.md).
+Requires Node.js 18+ and npm. Clone this single repository (which includes all host adapters and the DSH native sidebar panel), then run the command for your client. Preview with `--dry-run`. For an existing installation, see [upgrading](docs/migration.md).
+
+```sh
+git clone https://github.com/yiwuyu964/agent-session-tree.git
+cd agent-session-tree
+```
 
 | Client | Command | Next step |
 | --- | --- | --- |

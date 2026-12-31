@@ -8,7 +8,12 @@
 
 ## 安装
 
-需要 Node.js 18+ 和 npm。进入包含 `plugin.json` 的目录，按所用客户端选择一条命令。已有运行目录时先看[升级指南](docs/migration.md)，用 `--dry-run` 可预览改动。
+需要 Node.js 18+ 和 npm。先拉取本仓库（包含所有宿主适配器及 DSH 原生右侧栏插件），再按所用客户端执行对应安装命令。已有运行目录时先看[升级指南](docs/migration.md)，用 `--dry-run` 可预览改动。
+
+```powershell
+git clone https://github.com/yiwuyu964/agent-session-tree.git
+cd agent-session-tree
+```
 
 | 平台 | 安装命令 | 安装后 |
 | --- | --- | --- |

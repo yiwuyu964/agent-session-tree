@@ -8,6 +8,7 @@ Open a trusted local directory. Each host has an independent tree. Antigravity k
 
 - **Codex**: Review the four command hooks in the CLI with `/hooks`. Restart, ask for the right panel, then select **Sync history** or request `session_tree_sync_codex`. It lists non-archived local chats with the matching working directory. A separate checkout or nested directory may need a separate sync. See the [Codex guide](../hosts/codex/README.md).
 - **Antigravity**: Open Plugins or the side pane. Ask the agent to run `scripts/sync-sessions.mjs --workspace <absolute-path>` with Node in the terminal for that same project. Do not share the credentials from the environment.
+- **DeepSeek Harness (DSH)**: Install the native right-sidebar plugin at `hosts/deepseek-harness/panel/` and merge the generated MCP template into your DSH profile. DSH stores its own tree under `.agent-session/hosts/deepseek-harness/` and workspace state under `~/.agent-session-tree/dsh-data/`. See the [DSH guide](../hosts/deepseek-harness/README.md).
 - **Other clients**: Use the MCP tools or the local Web panel. Automatic collection requires host event forwarding. Link an existing chat using its actual host and ID.
 
 Refresh reloads the existing local index. Use history sync to discover older chats. A sync count includes previously indexed items.
@@ -16,7 +17,7 @@ Refresh reloads the existing local index. Use history sync to discover older cha
 
 Select the root to create a top-level folder. Select a folder to create a nested category. Drag chats or folders to the desired folder, or use **Move to folder**. Drop on the root to move out. Moving into a descendant or another chat is blocked. Search matches local titles, IDs, descriptions, summaries and manual notes, not full conversation bodies.
 
-Selecting a node displays details. In the dedicated Codex panel use ↗ to request a jump to a linked local chat. In Antigravity, copy the title and use Ctrl+K. A conversation link only works in compatible host surfaces.
+Selecting a node displays details. In the dedicated Codex panel use ↗ to request a jump to a linked local chat. In the DSH native sidebar panel, hover a session and click ↗ (or **Open session**) to switch directly via `uiWorkspace.openSession`; the `•••` menu also offers an explicit **Rename actual session** action (via `sessionController.rename`) with a warning that it modifies the host conversation title. In Antigravity, copy the title and use Ctrl+K. A conversation link only works in compatible host surfaces.
 
 Archive and restore affect local labels. Removing a leaf keeps the original conversation and records its ID in the dismissal list. To bring it back, explicitly link the same host and ID. The new record does not automatically adopt old notes.
 

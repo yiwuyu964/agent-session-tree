@@ -61,12 +61,12 @@ Antigravity MCP 通过 `${PLUGIN_DATA}` 指定持久数据目录。桌面与 CLI
 | `<插件数据目录>/prompts.json` | 同一数据目录共享的自定义提示词 |
 | `<插件数据目录>/prompts.json.bak` | 修改前的上一份提示词 |
 
-Codex 默认数据目录为 `~/.agent-session-tree/codex-data`。Antigravity App 常见目录为 `~/.gemini/antigravity/plugin_data/agent-session-tree`。分类数据可能包含本机路径、标题或用户输入的简短摘要，请勿将其提交到项目仓库。
+Codex 默认数据目录为 `~/.agent-session-tree/codex-data`，DeepSeek Harness 默认数据目录为 `~/.agent-session-tree/dsh-data`，Antigravity App 常见目录为 `~/.gemini/antigravity/plugin_data/agent-session-tree`。分类数据可能包含本机路径、标题或用户输入的简短摘要，请勿将其提交到项目仓库。
 
 ## 其他宿主
 
 - Claude Code 读取 [MCP 模板](../hosts/claude/.mcp.json) 和 [Hook 配置](../hosts/claude/.claude/settings.json)。Claude Desktop 使用[桌面配置](../hosts/claude/claude_desktop_config.json)。是否自动收录取决于实际转发的事件。
-- DeepSeek Harness 的 [MCP 条目](../hosts/deepseek-harness/mcp.json) 需合并到对应 profile。参考[官方客户端配置](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/mcp/mcp-client/README.md)。可转发事件到 `node hosts/deepseek-harness/hook.mjs`。
+- DeepSeek Harness 提供原生右侧栏插件 [hosts/deepseek-harness/panel/](../hosts/deepseek-harness/panel/) 与 [MCP 模板](../hosts/deepseek-harness/mcp.json)，完整安装步骤见 [DSH 接入指南](../hosts/deepseek-harness/README.md)。也可参考[官方客户端配置](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/mcp/mcp-client/README.md)或转发事件到 `node hosts/deepseek-harness/hook.mjs`。
 - [Cursor](../hosts/generic/cursor.json)、[Windsurf](../hosts/generic/windsurf.json) 和[通用 MCP](../hosts/generic/mcp.json) 使用生成目录 `~/.agent-session-tree/templates/generic` 中的对应配置。替换剩余占位符，保留原有服务器。
 - 通用桥接入口为 `node hooks/bridge.mjs generic`。从标准输入读取事件 JSON，例如 `{"event":"SessionStart","cwd":"/work/demo","session_id":"example"}`。Hook 的标准输出仅为 `{}`。
 - [ChatGPT](../hosts/chatgpt/README.md) 需要单独配置授权连接。不要将面板 URL、片段或访问端口发布到公网。
