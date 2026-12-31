@@ -142,7 +142,7 @@ function extractSessionEvent(payload) {
   return { id, cwd, title, status: rawStatus }
 }
 
-export function createHandler(load = loadEngine) {
+export function createHandler(load = loadEngine, ctx = null) {
   return async (req, res) => {
     try {
       const reqPath = String(req.url ?? '').split('?')[0].replace(/\/+$/, '')
@@ -206,6 +206,75 @@ export function createHandler(load = loadEngine) {
         sendJson(res, 200, {
           ok: true,
           host: HOST_NAME,
+          structuredContent: { ...filtered, recent: wsState.recent }
+        })
+        return
+      }
+
+      if (reqPath.endsWith('/api/rename-session')) {
+        const rawWorkspace = typeof body.workspace === 'string' ? body.workspace.trim() : ''
+        if (!rawWorkspace) {
+          sendJson(res, 400, { ok: false, error: 'workspace is required' })
+          return
+        }
+        const dir = engine.workspaceRoot(engine.local(rawWorkspace))
+        const sessionId = engine.normalizeSessionId(body.sessionId)
+        if (!sessionId) {
+          sendJson(res, 400, { ok: false, error: 'invalid sessionId' })
+          return
+        }
+        const title = typeof body.title === 'string' ? body.title.trim() : ''
+        if (!title || title.length > 180 || /[\r\n]/.test(title)) {
+          sendJson(res, 400, { ok: false, error: 'title must be a non-empty single-line string (<= 180 chars)' })
+          return
+        }
+        const controller = ctx
+          ? (typeof ctx.get === 'function' ? ctx.get('sessionController') : ctx.sessionController)
+          : null
+        if (!controller || typeof controller.rename !== 'function') {
+          sendJson(res, 503, { ok: false, error: 'sessionController.rename service is unavailable in this DSH runtime' })
+          return
+        }
+        let renamed
+        try {
+          renamed = await controller.rename({ sessionId, title })
+        } catch (err) {
+          const msg = err && err.message ? err.message : String(err)
+          const status = err && typeof err.status === 'number' ? err.status : 500
+          sendJson(res, status, { ok: false, error: msg })
+          return
+        }
+        const finalTitle = (renamed && typeof renamed.title === 'string' && renamed.title.trim())
+          ? renamed.title.trim()
+          : title
+        const seq = renamed ? renamed.seq : undefined
+
+        // Reuse official store collect flow to update sessions[].title without touching nodes[].name.
+        let data = await engine.operate(dir, {
+          action: 'collect',
+          host: HOST_NAME,
+          session: sessionId,
+          title: finalTitle,
+          preserveNodeName: true,
+          browser: typeof body.browser === 'string' ? body.browser : undefined
+        })
+        // Only update tree display name when the user explicitly opted in, via official local edit action.
+        if (body.updateTreeName === true && typeof body.nodeId === 'string' && body.nodeId.trim()) {
+          data = await engine.operate(dir, {
+            action: 'edit',
+            host: HOST_NAME,
+            id: body.nodeId.trim(),
+            name: finalTitle,
+            browser: typeof body.browser === 'string' ? body.browser : undefined
+          })
+        }
+        const wsState = readRecentWorkspaces(engine)
+        const filtered = filterHostPayload(data)
+        sendJson(res, 200, {
+          ok: true,
+          host: HOST_NAME,
+          title: finalTitle,
+          seq,
           structuredContent: { ...filtered, recent: wsState.recent }
         })
         return
@@ -275,7 +344,7 @@ export function createHandler(load = loadEngine) {
 }
 
 export function apply(ctx) {
-  const handler = createHandler()
+  const handler = createHandler(loadEngine, ctx)
 
   ctx.effect(
     () => ctx.webServer.register({ kind: 'prefix', path: API_PREFIX, handler }),

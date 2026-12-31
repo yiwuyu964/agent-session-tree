@@ -264,12 +264,17 @@ async function mutate(cwd,q={}){
           s.status=t('session.'+nextStatus)
           changed=true
         }
-        if(title&&existing.kind==='session'&&existing.autoTitle){
-          existing.name=title
-          delete existing.autoTitle
-          s.title=title
-          delete s.titleKey
-          changed=true
+        if(title){
+          if(s.title!==title||s.titleKey){
+            s.title=title
+            delete s.titleKey
+            changed=true
+          }
+          if(!q.preserveNodeName&&existing.kind==='session'&&existing.autoTitle){
+            existing.name=title
+            delete existing.autoTitle
+            changed=true
+          }
         }
         return existing
       }
