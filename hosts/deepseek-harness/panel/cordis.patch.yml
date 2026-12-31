@@ -1,0 +1,3 @@
+- insert:
+    - id: session-tree-panel
+      name: '@local/session-tree-panel'

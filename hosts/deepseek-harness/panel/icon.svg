@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Branch session tree">
+  <rect width="64" height="64" rx="14" fill="#EAF2FF"/>
+  <path d="M22 15v24c0 5 3 8 8 8h11" fill="none" stroke="#2456C6" stroke-width="4" stroke-linecap="round"/>
+  <path d="M22 29c0-4 3-7 7-7h12" fill="none" stroke="#61A0F2" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="22" cy="15" r="4.5" fill="#2456C6"/>
+  <circle cx="41" cy="22" r="4.5" fill="#61A0F2"/>
+  <circle cx="41" cy="47" r="4.5" fill="#2456C6"/>
+</svg>
